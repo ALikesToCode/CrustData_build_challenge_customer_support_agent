@@ -1,40 +1,41 @@
 import { NextResponse } from 'next/server'
-import type { NextRequest } from 'next/server'
+import { getToken } from 'next-auth/jwt'
+import { NextRequestWithAuth } from 'next-auth/middleware'
 
-export function middleware(request: NextRequest) {
-  // Get the pathname of the request (e.g. /, /protected)
+export default async function middleware(request: NextRequestWithAuth) {
+  const token = await getToken({ req: request })
   const path = request.nextUrl.pathname
+  
+  // Define protected routes that require authentication
+  const isProtectedRoute = path.startsWith('/dashboard') || 
+                          path.startsWith('/admin') || 
+                          path.startsWith('/profile')
+  
+  const isAuthPage = path.startsWith('/login')
 
-  // Only admin paths require authentication
-  const isProtectedPath = path.startsWith('/admin')
-
-  // Public paths that don't require authentication
-  const isPublicPath = path === '/login' || path === '/register'
-
-  // Check if user is authenticated
-  const authToken = request.cookies.get('auth_token')?.value
-  const isAuthenticated = !!authToken
-
-  // If the path is public and user is authenticated,
-  // redirect to home page
-  if (isPublicPath && isAuthenticated) {
-    return NextResponse.redirect(new URL('/', request.url))
+  // Handle auth pages (login)
+  if (isAuthPage) {
+    if (token) {
+      return NextResponse.redirect(new URL('/', request.url))
+    }
+    return NextResponse.next()
   }
 
-  // If the path is protected and user is not authenticated,
-  // redirect to login page
-  if (isProtectedPath && !isAuthenticated) {
-    return NextResponse.redirect(new URL(`/login?redirect=${encodeURIComponent(path)}`, request.url))
+  // Only check authentication for protected routes
+  if (isProtectedRoute && !token) {
+    const loginUrl = new URL('/login', request.url)
+    loginUrl.searchParams.set('callbackUrl', request.url)
+    return NextResponse.redirect(loginUrl)
   }
 
   return NextResponse.next()
 }
 
-// Configure middleware to only run on specific paths
 export const config = {
   matcher: [
+    '/dashboard/:path*',
     '/admin/:path*',
-    '/login',
-    '/register'
-  ]
+    '/profile/:path*',
+    '/login'
+  ],
 } 

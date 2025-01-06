@@ -1,48 +1,74 @@
 import { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
+import { compare } from 'bcryptjs';
+import { dbService } from '@/services/db';
 
 export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
       name: 'Credentials',
       credentials: {
-        username: { label: 'Username', type: 'text' },
-        password: { label: 'Password', type: 'password' },
+        email: { label: "Email", type: "email" },
+        password: { label: "Password", type: "password" }
       },
       async authorize(credentials) {
-        // Add your authentication logic here
-        // For now, we'll use a simple check
-        if (credentials?.username === process.env.ADMIN_USERNAME &&
-            credentials?.password === process.env.ADMIN_PASSWORD) {
+        try {
+          if (!credentials?.email || !credentials?.password) {
+            throw new Error('Please enter your email and password');
+          }
+
+          // Query user through our proxy service
+          const user = await dbService.getUser(credentials.email);
+
+          if (!user) {
+            console.error('No user found:', credentials.email);
+            throw new Error('No user found with this email');
+          }
+
+          const isPasswordValid = await compare(credentials.password, user.password);
+
+          if (!isPasswordValid) {
+            console.error('Invalid password for user:', credentials.email);
+            throw new Error('Invalid password');
+          }
+
+          // Return the user object without sensitive data
           return {
-            id: '1',
-            name: credentials.username,
-            email: `${credentials.username}@example.com`,
-            is_admin: true,
+            id: user.id,
+            email: user.email,
+            isAdmin: user.is_admin,
           };
+        } catch (error) {
+          console.error('Auth error:', error);
+          throw error;
         }
-        return null;
-      },
-    }),
+      }
+    })
   ],
+  pages: {
+    signIn: '/login',
+    error: '/login',
+  },
   callbacks: {
     async jwt({ token, user }) {
       if (user) {
-        token.is_admin = user.is_admin;
+        token.isAdmin = user.isAdmin;
+        token.id = user.id;
       }
       return token;
     },
     async session({ session, token }) {
       if (session.user) {
-        (session.user as any).is_admin = token.is_admin;
+        (session.user as any).isAdmin = token.isAdmin;
+        (session.user as any).id = token.id;
       }
       return session;
-    },
-  },
-  pages: {
-    signIn: '/login',
+    }
   },
   session: {
     strategy: 'jwt',
+    maxAge: 30 * 24 * 60 * 60, // 30 days
   },
+  secret: process.env.NEXTAUTH_SECRET,
+  debug: process.env.NODE_ENV === 'development',
 }; 

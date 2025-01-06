@@ -16,8 +16,19 @@ from datetime import datetime, timedelta
 import bcrypt
 import jwt
 from supabase import create_client, Client
+import hashlib
+import redis
+import json
 
 load_dotenv()
+
+# Initialize Redis client
+redis_client = redis.Redis(
+    host=os.getenv("REDIS_HOST", "localhost"),
+    port=int(os.getenv("REDIS_PORT", "6379")),
+    db=0,
+    decode_responses=True
+)
 
 # Initialize Supabase client (but don't expose it directly)
 supabase_url = os.getenv("SUPABASE_URL")
@@ -609,6 +620,164 @@ async def get_docs():
                 docs_content += f.read() + "\n\n"
         return docs_content  # Return the string directly, not a dict
     except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+def get_rate_limit_key(fingerprint: str, ip: str) -> str:
+    """Create a unique key combining fingerprint and IP."""
+    combined = f"{fingerprint}:{ip}"
+    return hashlib.sha256(combined.encode()).hexdigest()
+
+def check_rate_limit(key: str) -> Dict[str, int]:
+    """Check the rate limit for a given key."""
+    try:
+        now = datetime.utcnow()
+        
+        # Get rate limit info from PostgreSQL
+        with get_db() as db:
+            result = db.execute("""
+                SELECT count, reset_at 
+                FROM rate_limits 
+                WHERE key = :key
+            """, {"key": key}).fetchone()
+            
+            if not result:
+                # Initialize new rate limit
+                db.execute("""
+                    INSERT INTO rate_limits (key, count, reset_at)
+                    VALUES (:key, 0, :reset_at)
+                """, {
+                    "key": key,
+                    "reset_at": now + timedelta(hours=24)
+                })
+                db.commit()
+                return {"remaining": 25, "total": 25, "reset_at": (now + timedelta(hours=24)).isoformat()}
+            
+            count, reset_at = result
+            
+            if now >= reset_at:
+                # Reset if 24 hours have passed
+                db.execute("""
+                    UPDATE rate_limits 
+                    SET count = 0, reset_at = :reset_at
+                    WHERE key = :key
+                """, {
+                    "key": key,
+                    "reset_at": now + timedelta(hours=24)
+                })
+                db.commit()
+                return {"remaining": 25, "total": 25, "reset_at": (now + timedelta(hours=24)).isoformat()}
+            
+            remaining = max(0, 25 - count)
+            return {
+                "remaining": remaining,
+                "total": 25,
+                "reset_at": reset_at.isoformat()
+            }
+    except Exception as e:
+        print(f"Database error in check_rate_limit: {str(e)}")
+        return {"remaining": 25, "total": 25, "reset_at": now.isoformat()}
+
+@app.post("/api/rate-limit")
+async def check_rate_limits(request: Request):
+    try:
+        data = await request.json()
+        fingerprint = data.get("fingerprint")
+        if not fingerprint:
+            raise HTTPException(status_code=400, detail="Fingerprint is required")
+
+        client_ip = request.client.host
+        key = get_rate_limit_key(fingerprint, client_ip)
+        limit_info = check_rate_limit(key)
+
+        return {
+            "remaining": limit_info["remaining"],
+            "total": limit_info["total"],
+            "isLimited": limit_info["remaining"] <= 0
+        }
+    except Exception as e:
+        print(f"Error in check_rate_limits: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/rate-limit/increment")
+async def increment_rate_limit(request: Request):
+    try:
+        data = await request.json()
+        fingerprint = data.get("fingerprint")
+        if not fingerprint:
+            raise HTTPException(status_code=400, detail="Fingerprint is required")
+
+        client_ip = request.client.host
+        key = get_rate_limit_key(fingerprint, client_ip)
+        
+        with get_db() as db:
+            # Get current rate limit info
+            result = db.execute("""
+                SELECT count, reset_at 
+                FROM rate_limits 
+                WHERE key = :key
+            """, {"key": key}).fetchone()
+            
+            now = datetime.utcnow()
+            
+            if not result:
+                # Initialize new rate limit
+                db.execute("""
+                    INSERT INTO rate_limits (key, count, reset_at)
+                    VALUES (:key, 1, :reset_at)
+                """, {
+                    "key": key,
+                    "reset_at": now + timedelta(hours=24)
+                })
+                db.commit()
+                return {
+                    "remaining": 24,
+                    "total": 25,
+                    "isLimited": False
+                }
+            
+            count, reset_at = result
+            
+            if now >= reset_at:
+                # Reset if 24 hours have passed
+                db.execute("""
+                    UPDATE rate_limits 
+                    SET count = 1, reset_at = :reset_at
+                    WHERE key = :key
+                """, {
+                    "key": key,
+                    "reset_at": now + timedelta(hours=24)
+                })
+                db.commit()
+                return {
+                    "remaining": 24,
+                    "total": 25,
+                    "isLimited": False
+                }
+            
+            # Check if rate limited
+            remaining = max(0, 25 - count)
+            if remaining <= 0:
+                raise HTTPException(status_code=429, detail="Rate limit exceeded")
+            
+            # Increment count
+            db.execute("""
+                UPDATE rate_limits 
+                SET count = count + 1
+                WHERE key = :key
+            """, {"key": key})
+            db.commit()
+            
+            # Get updated remaining count
+            remaining = max(0, 25 - (count + 1))
+            return {
+                "remaining": remaining,
+                "total": 25,
+                "isLimited": remaining <= 0
+            }
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error in increment_rate_limit: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 if __name__ == "__main__":

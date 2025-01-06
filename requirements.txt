@@ -8,3 +8,5 @@ aiofiles>=23.2.1
 httpx>=0.26.0
 bcrypt>=4.1.2
 pyjwt>=2.8.0 
+supabase>=0.1.0
+redis==5.0.1

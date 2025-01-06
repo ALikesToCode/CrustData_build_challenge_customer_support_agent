@@ -1,23 +1,30 @@
 'use client'
 
-import { ThemeProvider as NextThemesProvider } from 'next-themes';
-import { type ThemeProviderProps } from 'next-themes/dist/types';
-import { useEffect, useState } from 'react';
+import { SessionProvider } from 'next-auth/react';
+import { ThemeProvider } from '@/components/ThemeProvider';
+import { AuthProvider } from '@/contexts/AuthContext';
 
-export function ThemeProvider({ children, ...props }: ThemeProviderProps) {
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  if (!mounted) {
-    return <>{children}</>;
-  }
-
+export function Providers({
+  children,
+  session
+}: {
+  children: React.ReactNode;
+  session: any;
+}) {
   return (
-    <NextThemesProvider attribute="class" defaultTheme="system" enableSystem {...props}>
-      {children}
-    </NextThemesProvider>
+    <SessionProvider session={session}>
+      <AuthProvider>
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="system"
+          enableSystem
+          disableTransitionOnChange
+          storageKey="theme"
+          themes={['light', 'dark', 'system']}
+        >
+          {children}
+        </ThemeProvider>
+      </AuthProvider>
+    </SessionProvider>
   );
 } 

@@ -1,77 +1,100 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect } from 'react';
-import { apiService, User, LoginResponse } from '@/services/api';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { useSession, signOut } from 'next-auth/react';
+
+interface User {
+  email: string | null;
+  isAdmin: boolean;
+}
 
 interface AuthContextType {
   user: User | null;
-  isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
   isAdmin: boolean;
+  loading: boolean;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
-  isLoading: true,
-  login: async () => {},
-  logout: () => {},
   isAdmin: false,
+  loading: true,
+  logout: async () => {},
 });
-
-export const useAuth = () => useContext(AuthContext);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const { data: session, status } = useSession();
 
   useEffect(() => {
-    // Check for existing token and user data
-    const token = localStorage.getItem('token');
-    const userData = localStorage.getItem('user');
-    
-    if (token && userData) {
-      apiService.setToken(token);
-      setUser(JSON.parse(userData));
+    if (status === 'loading') {
+      return;
     }
-    
-    setIsLoading(false);
-  }, []);
 
-  const login = async (email: string, password: string) => {
+    if (!session) {
+      setUser(null);
+      setIsAdmin(false);
+      return;
+    }
+
+    // Check if the user is an admin
+    const checkAdmin = async () => {
+      try {
+        const response = await fetch('/api/auth/check-admin', {
+          credentials: 'include',
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          setIsAdmin(data.isAdmin);
+          setUser({
+            email: session.user?.email || null,
+            isAdmin: data.isAdmin,
+          });
+        } else {
+          setIsAdmin(false);
+          setUser({
+            email: session.user?.email || null,
+            isAdmin: false,
+          });
+        }
+      } catch (error) {
+        console.error('Error checking admin status:', error);
+        setIsAdmin(false);
+        setUser({
+          email: session.user?.email || null,
+          isAdmin: false,
+        });
+      }
+    };
+
+    checkAdmin();
+  }, [session, status]);
+
+  const logout = async () => {
     try {
-      const response: LoginResponse = await apiService.login(email, password);
-      
-      // Set token in API service and localStorage
-      apiService.setToken(response.access_token);
-      localStorage.setItem('token', response.access_token);
-      
-      // Get user details
-      const userData = await apiService.getUser(email);
-      setUser(userData);
-      localStorage.setItem('user', JSON.stringify(userData));
+      await signOut({ callbackUrl: '/' });
     } catch (error) {
-      console.error('Login error:', error);
+      console.error('Logout failed:', error);
       throw error;
     }
   };
 
-  const logout = () => {
-    setUser(null);
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    apiService.setToken('');
+  const contextValue = {
+    user,
+    isAdmin,
+    loading: status === 'loading',
+    logout,
   };
 
   return (
-    <AuthContext.Provider value={{
-      user,
-      isLoading,
-      login,
-      logout,
-      isAdmin: user?.is_admin || false,
-    }}>
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );
+}
+
+export function useAuth() {
+  return useContext(AuthContext);
 } 

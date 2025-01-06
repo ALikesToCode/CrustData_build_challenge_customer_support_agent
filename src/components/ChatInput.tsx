@@ -25,13 +25,13 @@ export default function ChatInput({ onSendMessage, disabled }: ChatInputProps) {
           onChange={(e) => setMessage(e.target.value)}
           placeholder="Type your message..."
           disabled={disabled}
-          className="w-full rounded-xl border border-slate-200 dark:border-slate-700/75 bg-white dark:bg-slate-800 pl-4 pr-16 py-3.5 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 shadow-lg focus:border-primary-500 dark:focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:focus:ring-primary-500/20 disabled:opacity-50 disabled:cursor-not-allowed text-[15px] transition-all duration-200"
+          className="w-full rounded-xl border border-border bg-background-primary text-text-primary placeholder:text-text-secondary pl-4 pr-16 py-3.5 shadow-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 disabled:opacity-50 disabled:cursor-not-allowed text-[15px] transition-all duration-200"
         />
         <div className="absolute right-2 top-1/2 -translate-y-1/2">
           <button
             type="submit"
             disabled={disabled || !message.trim()}
-            className="inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 disabled:from-primary-500 disabled:to-primary-600 px-3.5 py-2 text-sm font-medium text-white shadow-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 dark:focus:ring-offset-slate-800 group"
+            className="inline-flex items-center justify-center rounded-lg bg-primary-600 hover:bg-primary-700 disabled:bg-primary-600 px-3.5 py-2 text-sm font-medium text-white shadow-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 focus:ring-offset-background-primary group"
           >
             <span className="sr-only">Send message</span>
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-5 h-5 rotate-90 transform transition-transform group-hover:translate-y-px">

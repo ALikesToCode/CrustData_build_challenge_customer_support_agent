@@ -4,7 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import LoginModal from '@/components/LoginModal';
 
 const ALLOW_SIGNUP = false; // This would typically come from env
@@ -12,13 +12,40 @@ const ALLOW_SIGNUP = false; // This would typically come from env
 export default function Navbar() {
   const { user, logout } = useAuth();
   const pathname = usePathname();
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, resolvedTheme } = useTheme();
+  
+  // Group all useState hooks together
+  const [mounted, setMounted] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showSignupInfo, setShowSignupInfo] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
 
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const userMenu = document.getElementById('user-menu');
+      if (userMenu && !userMenu.contains(event.target as Node)) {
+        setShowUserMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const toggleTheme = () => {
+    setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
+  };
+
   const isActive = (path: string) => pathname === path;
+
+  if (!mounted) {
+    return null;
+  }
 
   return (
     <>
@@ -58,35 +85,47 @@ export default function Navbar() {
               <Link
                 href="/docs"
                 className={`px-2 py-2 text-sm font-medium rounded-md ${
-                  pathname.startsWith('/docs')
+                  pathname.startsWith('/docs') && !pathname.startsWith('/docs/manage')
                     ? 'bg-primary-50 dark:bg-primary-900/50 text-primary-600 dark:text-primary-400'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50'
                 }`}
               >
                 Docs
               </Link>
-              {user?.is_admin && (
-                <Link
-                  href="/admin"
-                  className={`px-2 py-2 text-sm font-medium rounded-md ${
-                    pathname.startsWith('/admin')
-                      ? 'bg-primary-50 dark:bg-primary-900/50 text-primary-600 dark:text-primary-400'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50'
-                  }`}
-                >
-                  Admin
-                </Link>
+              {user?.isAdmin && (
+                <>
+                  <Link
+                    href="/docs/manage"
+                    className={`px-2 py-2 text-sm font-medium rounded-md ${
+                      pathname === '/docs/manage'
+                        ? 'bg-primary-50 dark:bg-primary-900/50 text-primary-600 dark:text-primary-400'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50'
+                    }`}
+                  >
+                    Manage Docs
+                  </Link>
+                  <Link
+                    href="/users/manage"
+                    className={`px-2 py-2 text-sm font-medium rounded-md ${
+                      pathname === '/users/manage'
+                        ? 'bg-primary-50 dark:bg-primary-900/50 text-primary-600 dark:text-primary-400'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50'
+                    }`}
+                  >
+                    Manage Users
+                  </Link>
+                </>
               )}
             </div>
 
             {/* Right side buttons */}
             <div className="flex items-center gap-1">
               <button
-                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                onClick={toggleTheme}
                 className="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-md"
-                aria-label="Toggle theme"
+                aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
               >
-                {theme === 'dark' ? (
+                {resolvedTheme === 'dark' ? (
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
                   </svg>
@@ -116,7 +155,7 @@ export default function Navbar() {
 
               <div className="hidden sm:block relative">
                 {user ? (
-                  <div className="relative">
+                  <div className="relative" id="user-menu">
                     <button
                       onClick={() => setShowUserMenu(!showUserMenu)}
                       className="flex items-center gap-2 px-2 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 rounded-md"
@@ -127,7 +166,7 @@ export default function Navbar() {
                       <div className="text-left">
                         <div className="font-medium truncate max-w-[150px]">{user.email}</div>
                         <div className="text-xs text-slate-500 dark:text-slate-400">
-                          {user.is_admin ? 'Administrator' : 'User'}
+                          {user.isAdmin ? 'Administrator' : 'User'}
                         </div>
                       </div>
                       <svg className="w-5 h-5 text-slate-400" viewBox="0 0 20 20" fill="currentColor">
@@ -136,21 +175,21 @@ export default function Navbar() {
                     </button>
                     {showUserMenu && (
                       <div className="absolute right-0 mt-1 w-48 bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-200 dark:border-slate-700 py-1">
-                        {user.is_admin && (
+                        {user.isAdmin && (
                           <>
                             <Link
-                              href="/admin/users"
-                              className="block px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50"
-                              onClick={() => setShowUserMenu(false)}
-                            >
-                              Manage Users
-                            </Link>
-                            <Link
-                              href="/admin/docs"
+                              href="/docs/manage"
                               className="block px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50"
                               onClick={() => setShowUserMenu(false)}
                             >
                               Manage Documentation
+                            </Link>
+                            <Link
+                              href="/users/manage"
+                              className="block px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50"
+                              onClick={() => setShowUserMenu(false)}
+                            >
+                              Manage Users
                             </Link>
                             <div className="border-t border-slate-200 dark:border-slate-700 my-1" />
                           </>
@@ -216,7 +255,7 @@ export default function Navbar() {
                         {user.email}
                       </div>
                       <div className="text-xs text-slate-500 dark:text-slate-400">
-                        {user.is_admin ? 'Administrator' : 'User'}
+                        {user.isAdmin ? 'Administrator' : 'User'}
                       </div>
                     </div>
                   </div>
@@ -255,21 +294,21 @@ export default function Navbar() {
               >
                 Docs
               </Link>
-              {user?.is_admin && (
+              {user?.isAdmin && (
                 <>
                   <Link
-                    href="/admin/users"
-                    className="block px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50 rounded-md"
-                    onClick={() => setIsMenuOpen(false)}
-                  >
-                    Manage Users
-                  </Link>
-                  <Link
-                    href="/admin/docs"
+                    href="/docs/manage"
                     className="block px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50 rounded-md"
                     onClick={() => setIsMenuOpen(false)}
                   >
                     Manage Documentation
+                  </Link>
+                  <Link
+                    href="/users/manage"
+                    className="block px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50 rounded-md"
+                    onClick={() => setIsMenuOpen(false)}
+                  >
+                    Manage Users
                   </Link>
                 </>
               )}

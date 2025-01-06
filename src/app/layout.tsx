@@ -1,9 +1,8 @@
 import './globals.css'
 import { Inter } from 'next/font/google'
-import { ThemeProvider } from './providers'
-import { AuthProvider } from '@/contexts/AuthContext'
-import ClientLayout from './client-layout'
-import { Metadata } from 'next'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
+import { Providers } from './providers'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -12,21 +11,19 @@ export const metadata: Metadata = {
   description: 'An AI-powered assistant for Crustdata API documentation and support',
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
+  const session = await getServerSession(authOptions)
+
   return (
-    <html lang="en" suppressHydrationWarning className="h-full">
-      <body className={`${inter.className} min-h-full w-full bg-slate-50 dark:bg-slate-900`} suppressHydrationWarning>
-        <AuthProvider>
-          <ThemeProvider>
-            <ClientLayout>
-              {children}
-            </ClientLayout>
-          </ThemeProvider>
-        </AuthProvider>
+    <html lang="en" suppressHydrationWarning>
+      <body className={inter.className}>
+        <Providers session={session}>
+          {children}
+        </Providers>
       </body>
     </html>
   )
