@@ -64,41 +64,50 @@ export default function Settings({
 
       {isOpen && (
         <div className="p-4 space-y-4 border-t border-slate-200 dark:border-slate-700">
-          <div className="space-y-2">
-            <label htmlFor="geminiApiKey" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-              Gemini API Key <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="password"
-              id="geminiApiKey"
-              value={geminiApiKey}
-              onChange={(e) => setGeminiApiKey(e.target.value)}
-              placeholder="Enter your Gemini API key"
-              className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500"
-            />
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {process.env.NEXT_PUBLIC_GEMINI_API_KEY 
-                ? "Using API key from environment variable" 
-                : "Required. Can also be set via NEXT_PUBLIC_GEMINI_API_KEY environment variable"}
-            </p>
-          </div>
+          <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
+            <div className="space-y-2">
+              <label htmlFor="geminiApiKey" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Gemini API Key
+              </label>
+              <input
+                type="password"
+                id="geminiApiKey"
+                name="geminiApiKey"
+                value={geminiApiKey}
+                onChange={(e) => setGeminiApiKey(e.target.value)}
+                placeholder="Enter your Gemini API key"
+                className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500"
+                autoComplete="off"
+              />
+              <div className="flex items-center space-x-2">
+                <div className={`w-2 h-2 rounded-full ${geminiApiKey ? 'bg-green-500' : 'bg-yellow-500'}`} />
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {geminiApiKey 
+                    ? "Using provided API key" 
+                    : "Using environment variable (if available)"}
+                </p>
+              </div>
+            </div>
 
-          <div className="space-y-2">
-            <label htmlFor="crustdataApiKey" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-              Crustdata API Key <span className="text-slate-400">(optional)</span>
-            </label>
-            <input
-              type="password"
-              id="crustdataApiKey"
-              value={crustdataApiKey}
-              onChange={(e) => setCrustdataApiKey(e.target.value)}
-              placeholder="Enter your Crustdata API key"
-              className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500"
-            />
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Optional. Provides access to additional Crustdata-specific features
-            </p>
-          </div>
+            <div className="space-y-2">
+              <label htmlFor="crustdataApiKey" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Crustdata API Key <span className="text-slate-400">(optional)</span>
+              </label>
+              <input
+                type="password"
+                id="crustdataApiKey"
+                name="crustdataApiKey"
+                value={crustdataApiKey}
+                onChange={(e) => setCrustdataApiKey(e.target.value)}
+                placeholder="Enter your Crustdata API key"
+                className="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500"
+                autoComplete="off"
+              />
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Optional. Provides access to additional Crustdata-specific features
+              </p>
+            </div>
+          </form>
         </div>
       )}
     </div>

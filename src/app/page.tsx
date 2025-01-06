@@ -50,24 +50,6 @@ export default function Home() {
   const handleSendMessage = async (message: string) => {
     if (!message.trim() || !currentSession) return;
 
-    // Check for Gemini API key (either from UI or environment)
-    const effectiveGeminiKey = geminiApiKey || process.env.NEXT_PUBLIC_GEMINI_API_KEY;
-    if (!effectiveGeminiKey) {
-      const updatedSession = {
-        ...currentSession,
-        messages: [
-          ...currentSession.messages,
-          { role: 'user', content: message },
-          {
-            role: 'assistant',
-            content: 'Please provide a Gemini API key in the settings panel or set it in the NEXT_PUBLIC_GEMINI_API_KEY environment variable.',
-          },
-        ],
-      };
-      updateSession(updatedSession);
-      return;
-    }
-
     // Add user message
     const sessionWithUserMessage = {
       ...currentSession,
@@ -78,17 +60,12 @@ export default function Home() {
 
     try {
       // Prepare request payload
-      const payload: any = {
+      const payload = {
         message: message,
-        gemini_api_key: effectiveGeminiKey,
+        api_key: geminiApiKey || "use_env", // Send "use_env" to tell backend to use its environment variable
       };
 
-      // Only include crustdata_api_key if it's provided
-      if (crustdataApiKey) {
-        payload.crustdata_api_key = crustdataApiKey;
-      }
-
-      const response = await fetch('http://localhost:8001/api/chat', {
+      const response = await fetch('http://localhost:8000/api/chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -97,8 +74,14 @@ export default function Home() {
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail?.message || errorData.detail || 'An error occurred');
+        const errorData = await response.json().catch(() => null);
+        if (errorData) {
+          throw new Error(errorData.detail?.[0]?.msg || errorData.detail?.message || errorData.detail || 'An error occurred');
+        } else if (response.status === 422) {
+          throw new Error('Invalid request format. Please check your API keys and try again.');
+        } else {
+          throw new Error(`Server error: ${response.status} ${response.statusText}`);
+        }
       }
 
       const data = await response.json();
@@ -113,13 +96,23 @@ export default function Home() {
       updateSession(updatedSession);
     } catch (error) {
       console.error('Chat error:', error);
+      let errorMessage = 'An error occurred';
+      
+      if (error instanceof Error) {
+        if (error.message.includes('Failed to fetch')) {
+          errorMessage = 'Could not connect to the server. Please ensure the backend server is running at http://localhost:8000';
+        } else {
+          errorMessage = error.message;
+        }
+      }
+      
       const updatedSession = {
         ...currentSession,
         messages: [
           ...sessionWithUserMessage.messages,
           {
             role: 'assistant',
-            content: `Error: ${error instanceof Error ? error.message : 'An error occurred'}`,
+            content: `Error: ${errorMessage}`,
           },
         ],
       };

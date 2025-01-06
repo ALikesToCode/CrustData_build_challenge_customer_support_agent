@@ -325,8 +325,24 @@ async def chat(request: ChatRequest):
             }
         )
     
+    # Use environment variable if specified
+    effective_api_key = GOOGLE_API_KEY if request.api_key == "use_env" else request.api_key
+    
+    # Configure Gemini with the effective API key
+    try:
+        genai.configure(api_key=effective_api_key)
+        model = genai.GenerativeModel("gemini-1.5-pro-latest")
+    except Exception as e:
+        raise HTTPException(
+            status_code=401,
+            detail={
+                "message": "Invalid API key",
+                "suggestion": "Please check your Gemini API key or ensure the environment variable is set correctly"
+            }
+        )
+    
     # Check rate limit
-    if not await rate_limiter.check_limit(request.api_key):
+    if not await rate_limiter.check_limit(effective_api_key):
         raise HTTPException(
             status_code=429,
             detail={
@@ -336,7 +352,7 @@ async def chat(request: ChatRequest):
         )
     
     # Check cache
-    cache_key = f"{request.api_key}:{request.message}"
+    cache_key = f"{effective_api_key}:{request.message}"
     cached_response = await response_cache.get(cache_key)
     if cached_response:
         return cached_response
