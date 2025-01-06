@@ -51,8 +51,8 @@ CRUSTDATA_ENDPOINTS = {
 
 # Documentation files
 DOC_FILES = [
-    "docs/Discovery_And_Enrichment_API.md",
-    "docs/examples.md"
+    os.path.join("docs", "Discovery_And_Enrichment_API.md"),
+    os.path.join("docs", "examples.md")
 ]
 
 # Cache configuration
@@ -275,22 +275,41 @@ def extract_api_calls(text: str) -> list[dict]:
 def fetch_documentation():
     """Read and combine content from documentation files."""
     content = []
+    base_dir = os.path.dirname(os.path.abspath(__file__))  # Get the directory containing app.py
     
     for doc_file in DOC_FILES:
         try:
-            print(f"\n=== Reading documentation from: {doc_file} ===")
-            with open(doc_file, 'r', encoding='utf-8') as f:
+            full_path = os.path.join(base_dir, doc_file)
+            print(f"\n=== Reading documentation from: {full_path} ===")
+            if not os.path.exists(full_path):
+                print(f"Warning: Documentation file does not exist: {full_path}")
+                continue
+                
+            with open(full_path, 'r', encoding='utf-8') as f:
                 file_content = f.read()
                 content.append(f"\n## {os.path.basename(doc_file)}\n")
                 content.append(file_content)
                 print(f"Successfully read {doc_file}")
         except Exception as e:
             print(f"Error reading documentation file: {str(e)}")
-            print(f"File being accessed: {doc_file}")
+            print(f"Base directory: {base_dir}")
+            print(f"Attempted file path: {full_path}")
+            continue
     
     if not content:
         print("Warning: No content was read from documentation files")
-        return None
+        # Return a default message instead of None
+        return """
+        # Crustdata API Documentation
+        
+        The documentation files are currently not available. 
+        I can still help you with general API usage questions and best practices.
+        
+        Common endpoints:
+        - Discovery API: https://api.crustdata.com/v1/discovery
+        - Enrichment API: https://api.crustdata.com/v1/enrichment
+        - Dataset API: https://api.crustdata.com/v1/dataset
+        """
     
     final_content = "\n".join(content)
     print("\n=== Documentation loaded successfully ===")
@@ -360,11 +379,15 @@ async def chat(request: ChatRequest):
     try:
         # Construct the prompt with context and improved formatting
         prompt = f"""You are a helpful customer support agent for Crustdata's APIs. 
+        Your job is to help the user with their API questions and provide them with the best possible solutions.
+        You should give them examples of how to use the API and how to fix common issues.
+        You should also think and reason and reflect on your answer before giving it to the user.
+        Give the user only the information they need to know to solve their problem.
         
         Context:
         {api_docs_cache}
         
-        User Question: {request.message}
+        User message: {request.message}
         
         Guidelines for API Examples:
         1. Ensure completeness and correctness

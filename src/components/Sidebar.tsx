@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { SidebarProps } from '@/types';
+import Link from 'next/link';
 
 export default function Sidebar({ apiKey, setApiKey }: SidebarProps) {
   const [isOpen, setIsOpen] = useState(true);
@@ -103,6 +104,38 @@ export default function Sidebar({ apiKey, setApiKey }: SidebarProps) {
               <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>
             </button>
           </div>
+
+          <nav className="flex-1">
+            <ul className="space-y-2">
+              <li>
+                <Link
+                  href="/chat"
+                  className="flex items-center p-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
+                >
+                  <span className="mr-3">💬</span>
+                  Chat
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/docs/Discovery_And_Enrichment_API"
+                  className="flex items-center p-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
+                >
+                  <span className="mr-3">📚</span>
+                  Documentation
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/settings"
+                  className="flex items-center p-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
+                >
+                  <span className="mr-3">⚙️</span>
+                  Settings
+                </Link>
+              </li>
+            </ul>
+          </nav>
         </div>
       </aside>
 
