@@ -1,20 +1,22 @@
+import { v4 as uuidv4 } from 'uuid';
 import { Message } from '@/types';
-
-const CHAT_SESSIONS_KEY = 'crustdata_chat_sessions';
 
 export interface ChatSession {
   id: string;
   name: string;
   messages: Message[];
-  createdAt: string;
-  lastUpdated: string;
+  createdAt: number;
 }
 
+const STORAGE_KEY = 'chat_sessions';
+const MESSAGE_COUNT_KEY = 'public_message_count';
+const MESSAGE_COUNT_TIMESTAMP_KEY = 'public_message_count_timestamp';
+const HOURS_WINDOW = 3;
+
 export function createNewSession(): ChatSession {
-  const now = new Date().toISOString();
   return {
-    id: generateSessionId(),
-    name: `Chat ${getSessionCount() + 1}`,
+    id: uuidv4(),
+    name: 'New Chat',
     messages: [{
       role: 'assistant',
       content: `👋 Welcome! I'm your Crustdata API assistant. I can help you with:
@@ -25,82 +27,81 @@ export function createNewSession(): ChatSession {
 
 Feel free to ask any questions about the Crustdata APIs!`
     }],
-    createdAt: now,
-    lastUpdated: now,
+    createdAt: Date.now(),
   };
 }
 
-function generateSessionId(): string {
-  return Date.now().toString(36) + Math.random().toString(36).substring(2);
-}
-
-function getSessionCount(): number {
-  const sessions = getAllSessions();
-  return sessions.length;
-}
-
 export function getAllSessions(): ChatSession[] {
+  if (typeof window === 'undefined') return [];
+  const stored = localStorage.getItem(STORAGE_KEY);
+  if (!stored) return [];
   try {
-    const savedSessions = localStorage.getItem(CHAT_SESSIONS_KEY);
-    if (savedSessions) {
-      return JSON.parse(savedSessions);
-    }
-  } catch (error) {
-    console.error('Failed to load chat sessions:', error);
+    return JSON.parse(stored);
+  } catch {
+    return [];
   }
-  return [];
 }
 
 export function saveSession(session: ChatSession) {
-  try {
-    const sessions = getAllSessions();
-    const existingIndex = sessions.findIndex(s => s.id === session.id);
-    
-    if (existingIndex >= 0) {
-      sessions[existingIndex] = {
-        ...session,
-        lastUpdated: new Date().toISOString()
-      };
-    } else {
-      sessions.push(session);
-    }
-    
-    localStorage.setItem(CHAT_SESSIONS_KEY, JSON.stringify(sessions));
-  } catch (error) {
-    console.error('Failed to save chat session:', error);
+  const sessions = getAllSessions();
+  const index = sessions.findIndex(s => s.id === session.id);
+  if (index >= 0) {
+    sessions[index] = session;
+  } else {
+    sessions.push(session);
   }
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
 }
 
 export function deleteSession(sessionId: string) {
-  try {
-    const sessions = getAllSessions();
-    const updatedSessions = sessions.filter(s => s.id !== sessionId);
-    localStorage.setItem(CHAT_SESSIONS_KEY, JSON.stringify(updatedSessions));
-  } catch (error) {
-    console.error('Failed to delete chat session:', error);
-  }
-}
-
-export function getSession(sessionId: string): ChatSession | null {
-  try {
-    const sessions = getAllSessions();
-    return sessions.find(s => s.id === sessionId) || null;
-  } catch (error) {
-    console.error('Failed to get chat session:', error);
-    return null;
-  }
+  const sessions = getAllSessions();
+  const filtered = sessions.filter(s => s.id !== sessionId);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered));
 }
 
 export function updateSessionName(sessionId: string, newName: string) {
-  try {
-    const sessions = getAllSessions();
-    const session = sessions.find(s => s.id === sessionId);
-    if (session) {
-      session.name = newName;
-      session.lastUpdated = new Date().toISOString();
-      localStorage.setItem(CHAT_SESSIONS_KEY, JSON.stringify(sessions));
-    }
-  } catch (error) {
-    console.error('Failed to update session name:', error);
+  const sessions = getAllSessions();
+  const session = sessions.find(s => s.id === sessionId);
+  if (session) {
+    session.name = newName;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
   }
+}
+
+// Rate limiting functions
+export function getMessageCount(): number {
+  if (typeof window === 'undefined') return 0;
+  
+  const timestamp = localStorage.getItem(MESSAGE_COUNT_TIMESTAMP_KEY);
+  const lastUpdate = timestamp ? parseInt(timestamp) : 0;
+  const now = Date.now();
+  
+  // Reset count if time window has passed
+  if (now - lastUpdate > HOURS_WINDOW * 60 * 60 * 1000) {
+    localStorage.setItem(MESSAGE_COUNT_KEY, '0');
+    localStorage.setItem(MESSAGE_COUNT_TIMESTAMP_KEY, now.toString());
+    return 0;
+  }
+  
+  const count = localStorage.getItem(MESSAGE_COUNT_KEY);
+  return count ? parseInt(count) : 0;
+}
+
+export function incrementMessageCount(): void {
+  if (typeof window === 'undefined') return;
+  
+  const count = getMessageCount();
+  localStorage.setItem(MESSAGE_COUNT_KEY, (count + 1).toString());
+  
+  // Update timestamp if not set
+  if (!localStorage.getItem(MESSAGE_COUNT_TIMESTAMP_KEY)) {
+    localStorage.setItem(MESSAGE_COUNT_TIMESTAMP_KEY, Date.now().toString());
+  }
+}
+
+export function resetMessageCount(): void {
+  if (typeof window === 'undefined') return;
+  
+  localStorage.setItem(MESSAGE_COUNT_KEY, '0');
+  localStorage.setItem(MESSAGE_COUNT_TIMESTAMP_KEY, Date.now().toString());
 } 

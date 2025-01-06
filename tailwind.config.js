@@ -25,64 +25,57 @@ module.exports = {
           700: '#0369a1',
           800: '#075985',
           900: '#0c4a6e',
+          950: '#082f49',
           DEFAULT: 'hsl(var(--primary))',
           foreground: 'hsl(var(--primary-foreground))',
         },
-        secondary: {
-          DEFAULT: 'hsl(var(--secondary))',
-          foreground: 'hsl(var(--secondary-foreground))',
-        },
-        destructive: {
-          DEFAULT: 'hsl(var(--destructive))',
-          foreground: 'hsl(var(--destructive-foreground))',
-        },
-        muted: {
-          DEFAULT: 'hsl(var(--muted))',
-          foreground: 'hsl(var(--muted-foreground))',
-        },
-        accent: {
-          DEFAULT: 'hsl(var(--accent))',
-          foreground: 'hsl(var(--accent-foreground))',
-        },
-        popover: {
-          DEFAULT: 'hsl(var(--popover))',
-          foreground: 'hsl(var(--popover-foreground))',
-        },
-        card: {
-          DEFAULT: 'hsl(var(--card))',
-          foreground: 'hsl(var(--card-foreground))',
-        },
       },
-      borderRadius: {
-        lg: 'var(--radius)',
-        md: 'calc(var(--radius) - 2px)',
-        sm: 'calc(var(--radius) - 4px)',
-      },
-      animation: {
-        'bounce-slow': 'bounce 1.5s infinite',
-      },
-      typography: {
+      typography: (theme) => ({
         DEFAULT: {
           css: {
-            maxWidth: 'none',
-            code: {
-              backgroundColor: '#1f2937',
-              padding: '0.2em 0.4em',
-              borderRadius: '0.25rem',
-              fontWeight: '400',
-            },
-            'code::before': {
-              content: '""',
-            },
-            'code::after': {
-              content: '""',
+            color: theme('colors.slate.700'),
+            a: {
+              color: theme('colors.primary.600'),
+              '&:hover': {
+                color: theme('colors.primary.500'),
+              },
             },
           },
         },
-      },
+        dark: {
+          css: {
+            color: theme('colors.slate.300'),
+            a: {
+              color: theme('colors.primary.400'),
+              '&:hover': {
+                color: theme('colors.primary.300'),
+              },
+            },
+          },
+        },
+      }),
     },
   },
   plugins: [
     require('@tailwindcss/typography'),
+    function ({ addComponents }) {
+      addComponents({
+        '.form-input': {
+          '@apply mt-1 block w-full px-3 py-2 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-sm shadow-sm placeholder-slate-400 dark:placeholder-slate-500': {},
+          '&:focus': {
+            '@apply outline-none border-primary-500 ring-1 ring-primary-500': {},
+          },
+          '&:disabled': {
+            '@apply bg-slate-50 text-slate-500 border-slate-200 shadow-none': {},
+          },
+        },
+        '.btn-primary': {
+          '@apply w-full flex justify-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-primary-600 hover:bg-primary-700': {},
+          '&:focus': {
+            '@apply outline-none ring-2 ring-offset-2 ring-primary-500': {},
+          },
+        },
+      });
+    },
   ],
 } 

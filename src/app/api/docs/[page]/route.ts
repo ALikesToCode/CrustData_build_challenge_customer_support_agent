@@ -1,45 +1,53 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs/promises';
 import path from 'path';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 
 export async function GET(
-  request: Request,
+  request: NextRequest,
   { params }: { params: { page: string } }
 ) {
   try {
     const { page } = params;
-    const docsDir = path.join(process.cwd(), 'docs');
-    const filePath = path.join(docsDir, `${page}.md`);
+    const filePath = path.join(process.cwd(), 'docs', `${page}.md`);
+    const content = await fs.readFile(filePath, 'utf-8');
+    return new NextResponse(content, {
+      headers: { 'Content-Type': 'text/markdown' },
+    });
+  } catch (error) {
+    console.error('Error loading documentation page:', error);
+    return NextResponse.json(
+      { error: 'Failed to load documentation page' },
+      { status: 404 }
+    );
+  }
+}
 
-    try {
-      const content = await fs.readFile(filePath, 'utf-8');
-      return new NextResponse(content, {
-        headers: {
-          'Content-Type': 'text/markdown',
-        },
-      });
-    } catch (error) {
-      // If file doesn't exist, return a helpful message
-      return new NextResponse(
-        '# Documentation Not Found\n\nSorry, this documentation page could not be found. Please check the URL or contact support.',
-        {
-          status: 404,
-          headers: {
-            'Content-Type': 'text/markdown',
-          },
-        }
+export async function PUT(
+  request: NextRequest,
+  { params }: { params: { page: string } }
+) {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user?.is_admin) {
+      return NextResponse.json(
+        { error: 'Unauthorized' },
+        { status: 401 }
       );
     }
+
+    const { page } = params;
+    const content = await request.text();
+    const filePath = path.join(process.cwd(), 'docs', `${page}.md`);
+    await fs.writeFile(filePath, content, 'utf-8');
+
+    return NextResponse.json({ success: true });
   } catch (error) {
-    console.error('Error serving documentation:', error);
-    return new NextResponse(
-      '# Error\n\nAn error occurred while loading the documentation. Please try again later.',
-      {
-        status: 500,
-        headers: {
-          'Content-Type': 'text/markdown',
-        },
-      }
+    console.error('Error saving documentation page:', error);
+    return NextResponse.json(
+      { error: 'Failed to save documentation page' },
+      { status: 500 }
     );
   }
 } 

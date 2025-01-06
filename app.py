@@ -2,9 +2,9 @@ import os
 import re
 import json
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -12,33 +12,149 @@ import google.generativeai as genai
 from dotenv import load_dotenv
 from typing import Dict, List, Tuple, Any, Optional
 import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta
+import bcrypt
+import jwt
+from supabase import create_client, Client
 
 load_dotenv()
 
+# Initialize Supabase client (but don't expose it directly)
+supabase_url = os.getenv("SUPABASE_URL")
+supabase_key = os.getenv("SUPABASE_ANON_KEY")  # Use the anon key for database operations
+supabase: Client = create_client(supabase_url, supabase_key)
+
 app = FastAPI()
 
-# Configure CORS
+# Configure CORS with specific origins
+origins = [
+    os.getenv("NEXT_PUBLIC_FRONTEND_URL", "http://localhost:3000"),
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:8001"],
+    allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Mount static files
-app.mount("/static", StaticFiles(directory="static"), name="static")
-templates = Jinja2Templates(directory="templates")
+# User models
+class UserBase(BaseModel):
+    email: str
+    password: str
+
+class UserCreate(UserBase):
+    is_admin: bool = False
+
+class UserResponse(UserBase):
+    is_admin: bool
+    created_at: datetime
+    updated_at: datetime
+    password: str = None  # Don't expose password in responses
+
+    class Config:
+        from_attributes = True
+
+# Authentication middleware
+async def get_current_user(request: Request) -> Optional[Dict]:
+    auth_header = request.headers.get('Authorization')
+    if not auth_header or not auth_header.startswith('Bearer '):
+        return None
+    
+    token = auth_header.split(' ')[1]
+    try:
+        payload = jwt.decode(token, os.getenv("JWT_SECRET_KEY"), algorithms=["HS256"])
+        user = await get_user_by_email(payload.get("sub"))
+        return user
+    except:
+        return None
+
+# Database proxy endpoints
+@app.get("/api/db/users", response_model=List[UserResponse])
+async def get_users(current_user: Dict = Depends(get_current_user)):
+    if not current_user or not current_user.get('is_admin'):
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    try:
+        response = supabase.table('users').select('*').execute()
+        return response.data
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/db/users/{email}", response_model=UserResponse)
+async def get_user(email: str, current_user: Dict = Depends(get_current_user)):
+    if not current_user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    if not current_user.get('is_admin') and current_user.get('email') != email:
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    try:
+        response = supabase.table('users').select('*').eq('email', email).single().execute()
+        if not response.data:
+            raise HTTPException(status_code=404, detail="User not found")
+        return response.data
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/db/users", response_model=UserResponse)
+async def create_user(user: UserCreate, current_user: Dict = Depends(get_current_user)):
+    if not current_user or not current_user.get('is_admin'):
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    try:
+        # Check if user already exists
+        existing = await get_user_by_email(user.email)
+        if existing:
+            raise HTTPException(status_code=400, detail="Email already registered")
+        
+        # Hash password
+        hashed_password = bcrypt.hashpw(user.password.encode(), bcrypt.gensalt()).decode()
+        
+        # Create user
+        response = supabase.table('users').insert({
+            'email': user.email,
+            'password': hashed_password,
+            'is_admin': user.is_admin
+        }).execute()
+        
+        return response.data[0]
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/login")
+async def login(user: UserBase):
+    try:
+        db_user = await get_user_by_email(user.email)
+        if not db_user:
+            raise HTTPException(status_code=401, detail="Invalid credentials")
+        
+        if not bcrypt.checkpw(user.password.encode(), db_user['password'].encode()):
+            raise HTTPException(status_code=401, detail="Invalid credentials")
+        
+        access_token = create_access_token(
+            data={"sub": user.email, "is_admin": db_user['is_admin']},
+            expires_delta=timedelta(hours=24)
+        )
+        
+        return {
+            "access_token": access_token,
+            "token_type": "bearer",
+            "is_admin": db_user['is_admin']
+        }
+    except Exception as e:
+        print(f"Login error: {str(e)}")  # Add logging
+        raise HTTPException(status_code=401, detail="Invalid credentials")
 
 # Configure Gemini with new SDK
-GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
+GOOGLE_API_KEY = os.getenv("NEXT_PUBLIC_GEMINI_API_KEY")
 if not GOOGLE_API_KEY:
     raise ValueError("GOOGLE_API_KEY environment variable is not set")
 
 try:
     genai.configure(api_key=GOOGLE_API_KEY)
-    model = genai.GenerativeModel("gemini-1.5-pro-latest")
+    model = genai.GenerativeModel("gemini-2.0-flash-exp")
 except Exception as e:
     raise RuntimeError(f"Failed to initialize Gemini model: {str(e)}")
 
@@ -62,6 +178,52 @@ MAX_CACHE_SIZE = 1000  # Maximum number of items in cache
 # Rate limiting configuration
 MAX_REQUESTS_PER_MINUTE = 60
 REQUEST_WINDOW = 60  # seconds
+
+# Add these configurations
+SECRET_KEY = os.getenv("JWT_SECRET_KEY", "your-secret-key")  # Change in production
+ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "admin@example.com")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin123")  # Change in production
+
+# User model
+class User(BaseModel):
+    email: str
+    password: str
+    is_admin: bool = False
+
+async def get_user_by_email(email: str) -> Optional[Dict]:
+    """Get user from Supabase by email."""
+    try:
+        response = supabase.table('users').select('*').eq('email', email).execute()
+        if response.data and len(response.data) > 0:
+            return response.data[0]
+        return None
+    except Exception as e:
+        print(f"Error getting user: {str(e)}")
+        return None
+
+async def create_user_in_db(user: User) -> bool:
+    """Create a new user in Supabase."""
+    try:
+        hashed_password = bcrypt.hashpw(user.password.encode(), bcrypt.gensalt()).decode()
+        response = supabase.table('users').insert({
+            'email': user.email,
+            'password': hashed_password,
+            'is_admin': user.is_admin
+        }).execute()
+        return bool(response.data)
+    except Exception as e:
+        print(f"Error creating user: {str(e)}")
+        return False
+
+def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
+    to_encode = data.copy()
+    if expires_delta:
+        expire = datetime.utcnow() + expires_delta
+    else:
+        expire = datetime.utcnow() + timedelta(minutes=15)
+    to_encode.update({"exp": expire})
+    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm="HS256")
+    return encoded_jwt
 
 class APIResponse:
     def __init__(self, success: bool, data: Any = None, error: str = None, suggestions: List[str] = None):
@@ -350,7 +512,7 @@ async def chat(request: ChatRequest):
     # Configure Gemini with the effective API key
     try:
         genai.configure(api_key=effective_api_key)
-        model = genai.GenerativeModel("gemini-1.5-pro-latest")
+        model = genai.GenerativeModel("gemini-2.0-flash-exp")
     except Exception as e:
         raise HTTPException(
             status_code=401,
@@ -437,6 +599,19 @@ async def chat(request: ChatRequest):
             }
         )
 
+@app.get("/api/docs", response_class=HTMLResponse)
+async def get_docs():
+    """Public endpoint to get API documentation."""
+    try:
+        docs_content = ""
+        for doc_file in DOC_FILES:
+            with open(doc_file, 'r') as f:
+                docs_content += f.read() + "\n\n"
+        return docs_content  # Return the string directly, not a dict
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000) 
+    port = int(os.getenv("BACKEND_PORT", 8001))
+    uvicorn.run(app, host="0.0.0.0", port=port) 
