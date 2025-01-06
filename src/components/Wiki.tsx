@@ -1,6 +1,11 @@
+'use client';
+
 import React, { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
-import { useRouter } from 'next/router';
+import remarkGfm from 'remark-gfm';
+import rehypeRaw from 'rehype-raw';
+import rehypeSanitize from 'rehype-sanitize';
+import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 
 interface WikiProps {
@@ -21,7 +26,8 @@ export const Wiki: React.FC<WikiProps> = ({ className = '' }) => {
   const [content, setContent] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const router = useRouter();
-  const { page = 'Discovery_And_Enrichment_API' } = router.query;
+  const pathname = usePathname();
+  const page = pathname.split('/').pop() || 'Discovery_And_Enrichment_API';
 
   useEffect(() => {
     const fetchDocumentation = async () => {
@@ -55,7 +61,7 @@ export const Wiki: React.FC<WikiProps> = ({ className = '' }) => {
               <Link 
                 href={docPage.path}
                 className={`block p-2 rounded-md hover:bg-gray-200 dark:hover:bg-gray-700
-                  ${router.asPath === docPage.path ? 'bg-gray-200 dark:bg-gray-700' : ''}`}
+                  ${pathname === docPage.path ? 'bg-gray-200 dark:bg-gray-700' : ''}`}
               >
                 {docPage.title}
               </Link>
@@ -84,7 +90,50 @@ export const Wiki: React.FC<WikiProps> = ({ className = '' }) => {
             <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-5/6"></div>
           </div>
         ) : (
-          <ReactMarkdown>{content}</ReactMarkdown>
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            rehypePlugins={[rehypeRaw, rehypeSanitize]}
+            components={{
+              code({ node, inline, className, children, ...props }) {
+                const match = /language-(\w+)/.exec(className || '');
+                return !inline ? (
+                  <pre className="bg-gray-800 text-white p-4 rounded-lg overflow-x-auto">
+                    <code className={className} {...props}>
+                      {children}
+                    </code>
+                  </pre>
+                ) : (
+                  <code className="bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded" {...props}>
+                    {children}
+                  </code>
+                );
+              },
+              a({ node, children, href, ...props }) {
+                return (
+                  <a
+                    href={href}
+                    className="text-blue-600 dark:text-blue-400 hover:underline"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    {...props}
+                  >
+                    {children}
+                  </a>
+                );
+              },
+              table({ node, children, ...props }) {
+                return (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700" {...props}>
+                      {children}
+                    </table>
+                  </div>
+                );
+              },
+            }}
+          >
+            {content}
+          </ReactMarkdown>
         )}
       </main>
     </div>

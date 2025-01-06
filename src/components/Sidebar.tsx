@@ -76,6 +76,35 @@ export default function Sidebar({ apiKey, setApiKey }: SidebarProps) {
                 Your API key will be stored locally
               </p>
             </div>
+
+            <div className="space-y-4">
+              <h3 className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                Navigation
+              </h3>
+              <div className="flex flex-col space-y-2">
+                <Link
+                  href="/chat"
+                  className="flex items-center p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors duration-200"
+                >
+                  <span className="mr-3">💬</span>
+                  Chat Assistant
+                </Link>
+                <Link
+                  href="/docs/Discovery_And_Enrichment_API"
+                  className="flex items-center p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors duration-200"
+                >
+                  <span className="mr-3">📚</span>
+                  API Documentation
+                </Link>
+                <Link
+                  href="/settings"
+                  className="flex items-center p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors duration-200"
+                >
+                  <span className="mr-3">⚙️</span>
+                  Settings
+                </Link>
+              </div>
+            </div>
           </div>
 
           <div className="p-4 border-t border-slate-200 dark:border-slate-700">
@@ -104,38 +133,6 @@ export default function Sidebar({ apiKey, setApiKey }: SidebarProps) {
               <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>
             </button>
           </div>
-
-          <nav className="flex-1">
-            <ul className="space-y-2">
-              <li>
-                <Link
-                  href="/chat"
-                  className="flex items-center p-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
-                >
-                  <span className="mr-3">💬</span>
-                  Chat
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/docs/Discovery_And_Enrichment_API"
-                  className="flex items-center p-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
-                >
-                  <span className="mr-3">📚</span>
-                  Documentation
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/settings"
-                  className="flex items-center p-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
-                >
-                  <span className="mr-3">⚙️</span>
-                  Settings
-                </Link>
-              </li>
-            </ul>
-          </nav>
         </div>
       </aside>
 

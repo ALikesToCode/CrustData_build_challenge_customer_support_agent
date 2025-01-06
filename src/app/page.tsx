@@ -14,6 +14,7 @@ import {
   deleteSession,
   updateSessionName,
 } from '@/utils/storage';
+import Sidebar from '@/components/Sidebar';
 
 export default function Home() {
   const [sessions, setSessions] = useState<ChatSession[]>([]);
@@ -179,51 +180,7 @@ export default function Home() {
 
   return (
     <div className="flex h-screen bg-slate-50 dark:bg-slate-900 overflow-hidden">
-      {/* Sidebar */}
-      <div className="w-80 bg-white dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 flex flex-col">
-        <div className="p-4 border-b border-slate-200 dark:border-slate-700">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 bg-gradient-to-br from-primary-500 to-primary-600 rounded-xl flex items-center justify-center shadow-lg">
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="white"
-                className="w-6 h-6"
-              >
-                <path
-                  fillRule="evenodd"
-                  d="M12 2.25c-2.429 0-4.817.178-7.152.521C2.87 3.061 1.5 4.795 1.5 6.741v6.018c0 1.946 1.37 3.68 3.348 3.97 2.335.343 4.723.521 7.152.521 2.429 0 4.817-.178 7.152-.521 1.978-.29 3.348-2.024 3.348-3.97V6.741c0-1.946-1.37-3.68-3.348-3.97A47.194 47.194 0 0 0 12 2.25ZM8.25 8.625a1.125 1.125 0 1 0 0 2.25 1.125 1.125 0 0 0 0-2.25Zm2.625 1.125a1.125 1.125 0 1 1 2.25 0 1.125 1.125 0 0 1-2.25 0Zm4.875-1.125a1.125 1.125 0 1 0 0 2.25 1.125 1.125 0 0 0 0-2.25Z"
-                  clipRule="evenodd"
-                />
-              </svg>
-            </div>
-            <div>
-              <h1 className="text-xl font-semibold text-slate-800 dark:text-white">
-                API Assistant
-              </h1>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                Powered by Crustdata
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <Settings
-          crustdataApiKey={crustdataApiKey}
-          setCrustdataApiKey={setCrustdataApiKey}
-          geminiApiKey={geminiApiKey}
-          setGeminiApiKey={setGeminiApiKey}
-        />
-
-        <ChatHistory
-          sessions={sessions}
-          currentSession={currentSession}
-          onSessionSelect={handleSessionSelect}
-          onNewSession={handleNewSession}
-          onDeleteSession={handleDeleteSession}
-          onRenameSession={handleRenameSession}
-        />
-      </div>
+      <Sidebar apiKey={crustdataApiKey} setApiKey={setCrustdataApiKey} />
       
       {/* Main Chat Area */}
       <main className="flex-1 flex flex-col relative">
