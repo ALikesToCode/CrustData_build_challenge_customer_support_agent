@@ -11,7 +11,8 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import Navbar from '@/components/Navbar';
-import { Components } from 'react-markdown';
+import type { ReactNode } from 'react';
+import type { Components } from 'react-markdown';
 
 interface Doc {
   id: string;
@@ -22,10 +23,141 @@ interface Doc {
   updated_at: string;
 }
 
-interface CodeProps {
-  className?: string;
-  children: React.ReactNode;
-}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const components: Components = {
+  code({ className = '', children = '' }) {
+    const match = /language-(\w+)/.exec(className);
+    const content = String(children).replace(/\n$/, '');
+
+    if (!match) {
+      return (
+        <code className={`${className} bg-muted px-1.5 py-0.5 rounded`}>
+          {content}
+        </code>
+      );
+    }
+
+    return (
+      <div className="rounded-lg my-4 overflow-hidden">
+        <SyntaxHighlighter
+          style={oneDark}
+          language={match[1]}
+          PreTag="div"
+          customStyle={{
+            margin: 0,
+            borderRadius: '0.5rem',
+            padding: '1rem',
+            fontSize: '0.875rem',
+            lineHeight: 1.5
+          }}
+        >
+          {content}
+        </SyntaxHighlighter>
+      </div>
+    );
+  },
+  h1({ children = null }) {
+    return (
+      <h1 className="text-3xl font-bold tracking-tight mt-8 mb-4 first:mt-0">
+        {children}
+      </h1>
+    );
+  },
+  h2({ children = null }) {
+    return (
+      <h2 className="text-2xl font-semibold tracking-tight mt-8 mb-4">
+        {children}
+      </h2>
+    );
+  },
+  h3({ children = null }) {
+    return (
+      <h3 className="text-xl font-semibold tracking-tight mt-8 mb-4">
+        {children}
+      </h3>
+    );
+  },
+  h4({ children = null }) {
+    return (
+      <h4 className="text-lg font-semibold tracking-tight mt-6 mb-3">
+        {children}
+      </h4>
+    );
+  },
+  p({ children = null }) {
+    return (
+      <p className="leading-7 [&:not(:first-child)]:mt-6">
+        {children}
+      </p>
+    );
+  },
+  ul({ children = null }) {
+    return (
+      <ul className="my-6 ml-6 list-disc [&>li]:mt-2">
+        {children}
+      </ul>
+    );
+  },
+  ol({ children = null }) {
+    return (
+      <ol className="my-6 ml-6 list-decimal [&>li]:mt-2">
+        {children}
+      </ol>
+    );
+  },
+  li({ children = null }) {
+    return (
+      <li className="leading-7">
+        {children}
+      </li>
+    );
+  },
+  blockquote({ children = null }) {
+    return (
+      <blockquote className="mt-6 border-l-2 border-primary pl-6 italic">
+        {children}
+      </blockquote>
+    );
+  },
+  a({ href = '#', children = null }) {
+    return (
+      <a 
+        href={href}
+        className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {children}
+      </a>
+    );
+  },
+  hr() {
+    return <hr className="my-8 border-border" />;
+  },
+  table({ children = null }) {
+    return (
+      <div className="my-6 w-full overflow-y-auto">
+        <table className="w-full border-collapse border border-border">
+          {children}
+        </table>
+      </div>
+    );
+  },
+  th({ children = null }) {
+    return (
+      <th className="border border-border bg-muted px-4 py-2 text-left font-semibold">
+        {children}
+      </th>
+    );
+  },
+  td({ children = null }) {
+    return (
+      <td className="border border-border px-4 py-2">
+        {children}
+      </td>
+    );
+  },
+};
 
 export default function DocsPage() {
   const [loading, setLoading] = useState(true);
@@ -78,111 +210,6 @@ export default function DocsPage() {
       fetchDocContent(selectedDoc.id);
     }
   }, [selectedDoc, fetchDocContent]);
-
-  const components: Components = {
-    code({ className, children }: CodeProps) {
-      const match = /language-(\w+)/.exec(className || '');
-      if (!match) {
-        return (
-          <code className={`${className} bg-muted px-1.5 py-0.5 rounded`}>
-            {children}
-          </code>
-        );
-      }
-
-      return (
-        <div className="rounded-lg my-4 overflow-hidden">
-          <SyntaxHighlighter
-            style={oneDark}
-            language={match[1]}
-            PreTag="div"
-            customStyle={{
-              margin: 0,
-              borderRadius: '0.5rem',
-              padding: '1rem',
-              fontSize: '0.875rem',
-              lineHeight: 1.5
-            }}
-          >
-            {String(children).replace(/\n$/, '')}
-          </SyntaxHighlighter>
-        </div>
-      );
-    },
-    h1: ({ children }) => (
-      <h1 className="text-3xl font-bold tracking-tight mt-8 mb-4 first:mt-0">
-        {children}
-      </h1>
-    ),
-    h2: ({ children }) => (
-      <h2 className="text-2xl font-semibold tracking-tight mt-8 mb-4">
-        {children}
-      </h2>
-    ),
-    h3: ({ children }) => (
-      <h3 className="text-xl font-semibold tracking-tight mt-8 mb-4">
-        {children}
-      </h3>
-    ),
-    h4: ({ children }) => (
-      <h4 className="text-lg font-semibold tracking-tight mt-6 mb-3">
-        {children}
-      </h4>
-    ),
-    p: ({ children }) => (
-      <p className="leading-7 [&:not(:first-child)]:mt-6">
-        {children}
-      </p>
-    ),
-    ul: ({ children }) => (
-      <ul className="my-6 ml-6 list-disc [&>li]:mt-2">
-        {children}
-      </ul>
-    ),
-    ol: ({ children }) => (
-      <ol className="my-6 ml-6 list-decimal [&>li]:mt-2">
-        {children}
-      </ol>
-    ),
-    li: ({ children }) => (
-      <li className="leading-7">
-        {children}
-      </li>
-    ),
-    blockquote: ({ children }) => (
-      <blockquote className="mt-6 border-l-2 border-primary pl-6 italic">
-        {children}
-      </blockquote>
-    ),
-    a: ({ href, children }) => (
-      <a 
-        href={href}
-        className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {children}
-      </a>
-    ),
-    hr: () => <hr className="my-8 border-border" />,
-    table: ({ children }) => (
-      <div className="my-6 w-full overflow-y-auto">
-        <table className="w-full border-collapse border border-border">
-          {children}
-        </table>
-      </div>
-    ),
-    th: ({ children }) => (
-      <th className="border border-border bg-muted px-4 py-2 text-left font-semibold">
-        {children}
-      </th>
-    ),
-    td: ({ children }) => (
-      <td className="border border-border px-4 py-2">
-        {children}
-      </td>
-    ),
-  };
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
