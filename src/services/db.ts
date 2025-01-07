@@ -56,7 +56,8 @@ class DatabaseService {
         email: email
       });
       
-      const response = await fetch(`/api/auth/user?${params.toString()}`, {
+      const baseUrl = process.env.NEXT_PUBLIC_FRONTEND_URL || window.location.origin;
+      const response = await fetch(`${baseUrl}/api/auth/user?${params.toString()}`, {
         credentials: 'include'
       });
 
@@ -74,7 +75,8 @@ class DatabaseService {
 
   async createUser(email: string, hashedPassword: string, isAdmin: boolean = false) {
     try {
-      const response = await fetch('/api/auth/register', {
+      const baseUrl = process.env.NEXT_PUBLIC_FRONTEND_URL || window.location.origin;
+      const response = await fetch(`${baseUrl}/api/auth/register`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

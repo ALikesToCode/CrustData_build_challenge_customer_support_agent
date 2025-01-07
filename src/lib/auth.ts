@@ -24,6 +24,7 @@ export const authOptions: NextAuthOptions = {
       async authorize(credentials) {
         try {
           if (!credentials?.email || !credentials?.password) {
+            console.error('Missing credentials');
             throw new Error('Please enter your email and password');
           }
 
@@ -35,6 +36,7 @@ export const authOptions: NextAuthOptions = {
             throw new Error('No user found with this email');
           }
 
+          console.log('Comparing passwords for user:', credentials.email);
           const isPasswordValid = await compare(credentials.password, user.password);
 
           if (!isPasswordValid) {
@@ -42,6 +44,7 @@ export const authOptions: NextAuthOptions = {
             throw new Error('Invalid password');
           }
 
+          console.log('Login successful for user:', credentials.email);
           // Return the user object without sensitive data
           return {
             id: user.id,

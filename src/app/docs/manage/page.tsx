@@ -135,6 +135,18 @@ export default function ManageDocsPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  // Add effect to clear toast messages
+  useEffect(() => {
+    if (error || success) {
+      const timer = setTimeout(() => {
+        setError(null);
+        setSuccess(null);
+      }, 3000); // Messages will disappear after 3 seconds
+
+      return () => clearTimeout(timer);
+    }
+  }, [error, success]);
+
   useEffect(() => {
     if (status === 'unauthenticated' || (session?.user && !(session.user as SessionUser).isAdmin)) {
       router.push('/');
@@ -165,40 +177,91 @@ export default function ManageDocsPage() {
     }
   }, [session, status, router]);
 
+  const handleDeleteDoc = async (docId: string) => {
+    if (processingDocs.has(docId)) return;
+
+    try {
+      setProcessingDocs(prev => new Set(prev).add(docId));
+      const response = await fetch(`/api/docs/${docId}`, {
+        method: 'DELETE',
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to delete document');
+      }
+
+      setDocs(prevDocs => prevDocs.filter(doc => doc.id !== docId));
+      if (selectedDoc?.id === docId) {
+        setSelectedDoc(null);
+        setCreateDocData({ title: '', content: '' });
+      }
+      setSuccess('Document deleted successfully!');
+    } catch (err: any) {
+      console.error('Error deleting document:', err);
+      setError(err.message || 'Failed to delete document');
+    } finally {
+      setProcessingDocs(prev => {
+        const next = new Set(prev);
+        next.delete(docId);
+        return next;
+      });
+    }
+  };
+
   const handleCreateDoc = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // Prevent double submission
     if (isCreatingDoc) return;
-
-    // Reset messages
-    setError(null);
-    setSuccess(null);
-
+    
     // Validate inputs
-    if (!createDocData.title.trim() || !createDocData.content.trim()) {
-      setError('Title and content are required');
+    if (!createDocData.title.trim()) {
+      setError('Title is required');
       return;
     }
 
     try {
+      setError(null);
+      setSuccess(null);
       setIsCreatingDoc(true);
+
       const response = await fetch('/api/docs', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({
           ...createDocData,
           order: docs.length,
         }),
+        credentials: 'include',
       });
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to create document');
+        throw new Error(data.error || `Failed to create document: ${response.status}`);
       }
 
-      setDocs([...docs, data]);
-      setCreateDocData({ title: '', content: '' });
+      // Update the docs list with the new document
+      setDocs(prevDocs => [...prevDocs, data]);
+      
+      // Select the newly created document
+      setSelectedDoc(data);
+      setCreateDocData({
+        title: data.title,
+        content: data.content,
+      });
       setSuccess('Document created successfully!');
+      setPreviewMode('edit');
+      
+      // Refresh the docs list
+      const refreshResponse = await fetch('/api/docs');
+      if (refreshResponse.ok) {
+        const refreshData = await refreshResponse.json();
+        setDocs(refreshData.sections.sort((a: Doc, b: Doc) => a.order - b.order));
+      }
     } catch (err: any) {
       console.error('Error creating document:', err);
       setError(err.message || 'Failed to create document');
@@ -290,9 +353,14 @@ export default function ManageDocsPage() {
                     setPreviewMode('edit');
                     setError(null);
                     setSuccess(null);
+                    setIsCreatingDoc(false);
+                    // Force editor mode to be visible
+                    setTimeout(() => {
+                      setCreateDocData({ title: '', content: '' });
+                      setPreviewMode('edit');
+                    }, 0);
                   }}
                   className="inline-flex items-center rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-primary-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
-                  disabled={isCreatingDoc}
                 >
                   <svg className="w-4 h-4 mr-1.5" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -320,13 +388,30 @@ export default function ManageDocsPage() {
                     });
                     setPreviewMode('edit');
                   }}
-                  className={`w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors ${
+                  className={`w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors group ${
                     selectedDoc?.id === doc.id ? 'bg-slate-50 dark:bg-slate-800' : ''
                   }`}
                 >
-                  <div className="text-sm font-medium text-slate-900 dark:text-white">{doc.title}</div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Last modified: {new Date(doc.updated_at).toLocaleDateString()}
+                  <div className="flex justify-between items-center">
+                    <div>
+                      <div className="text-sm font-medium text-slate-900 dark:text-white">{doc.title}</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                        Last modified: {new Date(doc.updated_at).toLocaleDateString()}
+                      </div>
+                    </div>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (window.confirm('Are you sure you want to delete this document?')) {
+                          handleDeleteDoc(doc.id);
+                        }
+                      }}
+                      className="opacity-0 group-hover:opacity-100 p-1.5 text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 transition-all"
+                    >
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+                      </svg>
+                    </button>
                   </div>
                 </button>
               ))}
@@ -335,8 +420,20 @@ export default function ManageDocsPage() {
 
           {/* Right Content - Editor/Preview */}
           <div className="flex-1 bg-white dark:bg-slate-900 flex flex-col overflow-hidden">
-            {selectedDoc || createDocData.title || createDocData.content ? (
-              <>
+            {(selectedDoc === null && createDocData.title === '' && createDocData.content === '' && previewMode === 'preview') ? (
+              <div className="flex-1 flex items-center justify-center text-slate-500 dark:text-slate-400">
+                <div className="text-center">
+                  <svg className="mx-auto h-12 w-12" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                  </svg>
+                  <h3 className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">No document selected</h3>
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    Select a document from the list or create a new one
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleCreateDoc} className="flex flex-col flex-1">
                 {/* Editor Header */}
                 <div className="px-6 py-3 border-b border-slate-200 dark:border-slate-700">
                   <div className="flex items-center justify-between">
@@ -349,6 +446,7 @@ export default function ManageDocsPage() {
                     />
                     <div className="flex items-center space-x-2">
                       <button
+                        type="button"
                         onClick={() => setPreviewMode(previewMode === 'edit' ? 'preview' : 'edit')}
                         className="inline-flex items-center px-3 py-1.5 text-sm font-medium rounded-md text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                       >
@@ -370,16 +468,11 @@ export default function ManageDocsPage() {
                         )}
                       </button>
                       <button
-                        onClick={() => {
-                          if (selectedDoc) {
-                            handleUpdateDoc(selectedDoc.id, {
-                              title: createDocData.title || selectedDoc.title,
-                              content: createDocData.content || selectedDoc.content,
-                            });
-                          } else {
-                            handleCreateDoc(new Event('submit') as any);
-                          }
-                        }}
+                        type={selectedDoc ? 'button' : 'submit'}
+                        onClick={selectedDoc ? () => handleUpdateDoc(selectedDoc.id, {
+                          title: createDocData.title || selectedDoc.title,
+                          content: createDocData.content || selectedDoc.content,
+                        }) : undefined}
                         disabled={isCreatingDoc || (selectedDoc && processingDocs.has(selectedDoc.id)) || 
                           (selectedDoc && createDocData.title === selectedDoc.title && createDocData.content === selectedDoc.content)}
                         className={`inline-flex items-center px-4 py-2 text-sm font-semibold text-white rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${
@@ -388,13 +481,21 @@ export default function ManageDocsPage() {
                             : 'bg-primary-600 hover:bg-primary-500'
                         }`}
                       >
-                        {isCreatingDoc || (selectedDoc && processingDocs.has(selectedDoc.id)) ? (
+                        {(selectedDoc && processingDocs.has(selectedDoc.id)) ? (
                           <>
                             <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
                               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                               <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                             </svg>
-                            {selectedDoc ? 'Saving...' : 'Creating...'}
+                            Saving...
+                          </>
+                        ) : isCreatingDoc ? (
+                          <>
+                            <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                            </svg>
+                            Creating...
                           </>
                         ) : (
                           selectedDoc ? (
@@ -413,6 +514,7 @@ export default function ManageDocsPage() {
                   {previewMode === 'edit' ? (
                     <div className="h-full p-6">
                       <textarea
+                        name="content"
                         value={createDocData.content}
                         onChange={(e) => setCreateDocData({ ...createDocData, content: e.target.value })}
                         placeholder="Write your documentation in Markdown..."
@@ -433,19 +535,7 @@ export default function ManageDocsPage() {
                     </div>
                   )}
                 </div>
-              </>
-            ) : (
-              <div className="flex-1 flex items-center justify-center text-slate-500 dark:text-slate-400">
-                <div className="text-center">
-                  <svg className="mx-auto h-12 w-12" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-                  </svg>
-                  <h3 className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">No document selected</h3>
-                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                    Select a document from the list or create a new one
-                  </p>
-                </div>
-              </div>
+              </form>
             )}
           </div>
         </div>
