@@ -6,11 +6,11 @@ import { authOptions } from '@/lib/auth';
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: { id: string; page: string } }
 ) {
   try {
-    const { id } = params;
-    const filePath = path.join(process.cwd(), 'docs', `${id}.md`);
+    const { id, page } = params;
+    const filePath = path.join(process.cwd(), 'docs', id, `${page}.md`);
     const content = await fs.readFile(filePath, 'utf-8');
     return new NextResponse(content, {
       headers: { 'Content-Type': 'text/markdown' },
@@ -26,7 +26,7 @@ export async function GET(
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: { id: string; page: string } }
 ) {
   try {
     const session = await getServerSession(authOptions);
@@ -37,9 +37,13 @@ export async function PUT(
       );
     }
 
-    const { id } = params;
+    const { id, page } = params;
     const content = await request.text();
-    const filePath = path.join(process.cwd(), 'docs', `${id}.md`);
+    const filePath = path.join(process.cwd(), 'docs', id, `${page}.md`);
+    
+    // Ensure directory exists
+    await fs.mkdir(path.join(process.cwd(), 'docs', id), { recursive: true });
+    
     await fs.writeFile(filePath, content, 'utf-8');
 
     return NextResponse.json({ success: true });
