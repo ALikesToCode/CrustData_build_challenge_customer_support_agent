@@ -15,11 +15,19 @@ async function getDocumentPath(id: string, page: string): Promise<string> {
   return path.join(DOCS_BASE_PATH, id, `${page}.md`);
 }
 
+type RouteContext = {
+  params: {
+    id: string;
+    page: string;
+  };
+  searchParams: { [key: string]: string | string[] | undefined };
+};
+
 export async function GET(
-  _req: NextRequest,
-  context: { params: { id: string; page: string } }
+  request: NextRequest,
+  { params }: RouteContext
 ) {
-  const { id, page } = context.params;
+  const { id, page } = params;
   
   try {
     const filePath = await getDocumentPath(id, page);
@@ -48,10 +56,10 @@ export async function GET(
 }
 
 export async function PUT(
-  req: NextRequest,
-  context: { params: { id: string; page: string } }
+  request: NextRequest,
+  { params }: RouteContext
 ) {
-  const { id, page } = context.params;
+  const { id, page } = params;
   
   try {
     const session = await getServerSession(authOptions);
@@ -64,7 +72,7 @@ export async function PUT(
       );
     }
 
-    const content = await req.text();
+    const content = await request.text();
 
     if (!content.trim()) {
       return NextResponse.json(
