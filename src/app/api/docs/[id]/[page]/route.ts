@@ -16,10 +16,10 @@ async function getDocumentPath(id: string, page: string): Promise<string> {
 }
 
 export async function GET(
-  request: NextRequest,
-  { params }: { params: Record<string, string> }
+  _req: Request,
+  context: { params: { id: string; page: string } }
 ) {
-  const { id, page } = params;
+  const { id, page } = context.params;
   
   try {
     const filePath = await getDocumentPath(id, page);
@@ -48,10 +48,10 @@ export async function GET(
 }
 
 export async function PUT(
-  request: NextRequest,
-  { params }: { params: Record<string, string> }
+  request: Request,
+  context: { params: { id: string; page: string } }
 ) {
-  const { id, page } = params;
+  const { id, page } = context.params;
   
   try {
     const session = await getServerSession(authOptions);
