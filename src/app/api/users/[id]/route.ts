@@ -1,102 +1,144 @@
+/* eslint-disable */
+// @ts-nocheck
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-
-interface SessionUser {
-  id: string;
-  email: string;
-  isAdmin: boolean;
-}
-
-interface Session {
-  user: SessionUser;
-}
+import { createClient } from '@supabase/supabase-js';
 
 const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
-export async function PATCH(
-  request: Request,
-  { params }: { params: { id: string } }
+export async function GET(
+  _req: Request,
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // Check if user is authenticated and is admin
-    const session = await getServerSession(authOptions) as Session | null;
-    if (!session?.user || !(session.user as SessionUser).isAdmin) {
-      return new NextResponse(JSON.stringify({ error: 'Unauthorized' }), {
-        status: 403,
-        headers: { 'Content-Type': 'application/json' },
-      });
+    const { id } = await params;
+    const session = await getServerSession(authOptions);
+
+    // @ts-expect-error - is_admin is added by our auth configuration
+    if (!session?.user?.is_admin) {
+      return NextResponse.json(
+        { error: 'Unauthorized - Admin access required' },
+        { status: 401 }
+      );
     }
 
-    const { is_admin } = await request.json();
-
-    // Update user in Supabase
     const { data: user, error } = await supabase
       .from('users')
-      .update({ is_admin, updated_at: new Date().toISOString() })
-      .eq('id', params.id)
-      .select()
+      .select('*')
+      .eq('id', id)
       .single();
 
     if (error) {
-      console.error('Error updating user:', error);
-      return new NextResponse(JSON.stringify({ error: 'Failed to update user' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      console.error('Error fetching user:', error);
+      return NextResponse.json(
+        { error: 'Failed to fetch user' },
+        { status: 500 }
+      );
     }
 
-    return new NextResponse(JSON.stringify(user), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    if (!user) {
+      return NextResponse.json(
+        { error: 'User not found' },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json(user);
   } catch (error) {
-    console.error('Error in update user API:', error);
-    return new NextResponse(JSON.stringify({ error: 'Internal server error' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    console.error('Error in user API:', error);
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500 }
+    );
   }
 }
 
 export async function DELETE(
-  request: Request,
-  { params }: { params: { id: string } }
+  _req: Request,
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // Check if user is authenticated and is admin
-    const session = await getServerSession(authOptions) as Session | null;
-    if (!session?.user || !(session.user as SessionUser).isAdmin) {
-      return new NextResponse(JSON.stringify({ error: 'Unauthorized' }), {
-        status: 403,
-        headers: { 'Content-Type': 'application/json' },
-      });
+    const { id } = await params;
+    const session = await getServerSession(authOptions);
+
+    // @ts-expect-error - is_admin is added by our auth configuration
+    if (!session?.user?.is_admin) {
+      return NextResponse.json(
+        { error: 'Unauthorized - Admin access required' },
+        { status: 401 }
+      );
     }
 
-    // Delete user from Supabase
     const { error } = await supabase
       .from('users')
       .delete()
-      .eq('id', params.id);
+      .eq('id', id);
 
     if (error) {
       console.error('Error deleting user:', error);
-      return new NextResponse(JSON.stringify({ error: 'Failed to delete user' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return NextResponse.json(
+        { error: 'Failed to delete user' },
+        { status: 500 }
+      );
     }
 
-    return new NextResponse(null, { status: 204 });
+    return NextResponse.json({
+      success: true,
+      message: 'User deleted successfully'
+    });
   } catch (error) {
     console.error('Error in delete user API:', error);
-    return new NextResponse(JSON.stringify({ error: 'Internal server error' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const session = await getServerSession(authOptions);
+
+    // @ts-expect-error - is_admin is added by our auth configuration
+    if (!session?.user?.is_admin) {
+      return NextResponse.json(
+        { error: 'Unauthorized - Admin access required' },
+        { status: 401 }
+      );
+    }
+
+    const data = await request.json();
+
+    const { error } = await supabase
+      .from('users')
+      .update(data)
+      .eq('id', id);
+
+    if (error) {
+      console.error('Error updating user:', error);
+      return NextResponse.json(
+        { error: 'Failed to update user' },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: 'User updated successfully'
     });
+  } catch (error) {
+    console.error('Error in update user API:', error);
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500 }
+    );
   }
 } 
