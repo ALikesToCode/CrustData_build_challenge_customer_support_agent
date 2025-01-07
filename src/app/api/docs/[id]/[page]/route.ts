@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { type NextRequest } from 'next/server';
 import fs from 'fs/promises';
 import path from 'path';
 import { getServerSession } from 'next-auth';
@@ -16,11 +17,11 @@ async function getDocumentPath(id: string, page: string): Promise<string> {
 }
 
 export async function GET(
-  request: Request,
-  context: { params: { id: string; page: string } }
-): Promise<Response> {
+  req: NextRequest,
+  { params }: { params: { id: string; page: string } }
+) {
   try {
-    const { id, page } = context.params;
+    const { id, page } = params;
     const filePath = await getDocumentPath(id, page);
     
     const content = await fs.readFile(filePath, 'utf-8');
@@ -32,7 +33,7 @@ export async function GET(
       },
     });
   } catch (error) {
-    console.error('[Documentation] Failed to load page:', { id: context.params.id, page: context.params.page, error });
+    console.error('[Documentation] Failed to load page:', { id: params.id, page: params.page, error });
     
     const response: ErrorResponse = {
       error: 'Failed to load documentation page',
@@ -44,9 +45,9 @@ export async function GET(
 }
 
 export async function PUT(
-  request: Request,
-  context: { params: { id: string; page: string } }
-): Promise<Response> {
+  req: NextRequest,
+  { params }: { params: { id: string; page: string } }
+) {
   try {
     const session = await getServerSession(authOptions);
     
@@ -58,8 +59,8 @@ export async function PUT(
       );
     }
 
-    const { id, page } = context.params;
-    const content = await request.text();
+    const { id, page } = params;
+    const content = await req.text();
     
     if (!content.trim()) {
       return NextResponse.json(
@@ -85,8 +86,8 @@ export async function PUT(
     });
   } catch (error) {
     console.error('[Documentation] Failed to save page:', { 
-      id: context.params.id, 
-      page: context.params.page,
+      id: params.id, 
+      page: params.page,
       error 
     });
     
