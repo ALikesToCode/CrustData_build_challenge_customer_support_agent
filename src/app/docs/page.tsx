@@ -22,15 +22,20 @@ interface Doc {
   updated_at: string;
 }
 
+interface CodeProps {
+  className?: string;
+  children: string;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const components: Components = {
-  code({ className = '', children = '' }) {
+  code({ className = '', children = '', ...props }: CodeProps) {
     const match = /language-(\w+)/.exec(className);
     const content = String(children).replace(/\n$/, '');
 
     if (!match) {
       return (
-        <code className={`${className} bg-muted px-1.5 py-0.5 rounded`}>
+        <code className={`${className} bg-muted px-1.5 py-0.5 rounded`} {...props}>
           {content}
         </code>
       );
