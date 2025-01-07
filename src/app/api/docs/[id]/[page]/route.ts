@@ -30,7 +30,7 @@ export async function PUT(
 ): Promise<NextResponse> {
   try {
     const session = await getServerSession(authOptions);
-    // @ts-ignore - is_admin is added by our auth configuration
+    // @ts-expect-error - is_admin is added by our auth configuration
     if (!session?.user?.is_admin) {
       return NextResponse.json(
         { error: 'Unauthorized' },
