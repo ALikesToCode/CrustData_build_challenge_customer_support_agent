@@ -41,7 +41,7 @@ export function ChatMessage({ role, content, isLoading }: ChatMessageProps) {
           <div className="prose prose-slate dark:prose-invert max-w-none">
             <ReactMarkdown
               components={{
-                code({ node, inline, className, children, ...props }) {
+                code({ inline, className, children, ...props }) {
                   const match = /language-(\w+)/.exec(className || '');
                   return !inline && match ? (
                     <SyntaxHighlighter

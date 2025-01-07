@@ -4,18 +4,26 @@ import { Message } from '@/types';
 import ReactMarkdown from 'react-markdown';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
-import { ComponentPropsWithoutRef, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
+
+interface Message {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at: string;
+}
 
 interface ChatMessagesProps {
   messages: Message[];
-  isLoading?: boolean;
+  isLoading: boolean;
 }
 
-interface CodeProps extends ComponentPropsWithoutRef<'code'> {
+interface CodeProps {
   inline?: boolean;
   className?: string;
   children: React.ReactNode;
+  [key: string]: unknown;
 }
 
 export default function ChatMessages({ messages, isLoading }: ChatMessagesProps) {
@@ -58,7 +66,7 @@ export default function ChatMessages({ messages, isLoading }: ChatMessagesProps)
                     const match = /language-(\w+)/.exec(className || '');
                     return !inline && match ? (
                       <SyntaxHighlighter
-                        style={oneDark as any}
+                        style={oneDark}
                         language={match[1]}
                         PreTag="div"
                         className="rounded-lg my-3 text-[13px] sm:text-sm shadow-sm"

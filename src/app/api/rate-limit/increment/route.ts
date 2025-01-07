@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
 
     // If existing record, check reset time and update accordingly
     if (rateLimit && now >= new Date(rateLimit.reset_at)) {
-      const { data: resetLimit, error: resetError } = await supabase
+      const { error: resetError } = await supabase
         .from('rate_limits')
         .update({
           count: 1,

@@ -1,8 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { Message } from '@/types';
-import { ChatSession } from '@/utils/storage';
+
+interface ChatSession {
+  id: string;
+  title: string;
+  messages: Array<{
+    role: 'user' | 'assistant';
+    content: string;
+  }>;
+  createdAt: number;
+}
 
 interface ChatHistoryProps {
   sessions: ChatSession[];
@@ -21,33 +29,22 @@ export default function ChatHistory({
   onDeleteSession,
   onRenameSession,
 }: ChatHistoryProps) {
-  const [isOpen, setIsOpen] = useState(true);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
-  const [editingName, setEditingName] = useState('');
+  const [newTitle, setNewTitle] = useState('');
 
   const getMessagePreview = (content: string) => {
-    return content.length > 50 ? content.substring(0, 50) + '...' : content;
+    return content.length > 60 ? content.substring(0, 57) + '...' : content;
   };
 
-  const formatTimestamp = (timestamp: string) => {
-    const date = new Date(timestamp);
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  };
-
-  const formatDate = (timestamp: string) => {
-    const date = new Date(timestamp);
-    return date.toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
+  const formatDate = (timestamp: number) => {
+    return new Date(timestamp).toLocaleDateString();
   };
 
   const handleRename = (sessionId: string) => {
-    if (editingName.trim()) {
-      onRenameSession(sessionId, editingName.trim());
+    if (newTitle.trim()) {
+      onRenameSession(sessionId, newTitle.trim());
       setEditingSessionId(null);
-      setEditingName('');
+      setNewTitle('');
     }
   };
 
@@ -88,14 +85,14 @@ export default function ChatHistory({
                 {editingSessionId === session.id ? (
                   <input
                     type="text"
-                    value={editingName}
-                    onChange={(e) => setEditingName(e.target.value)}
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
                     onBlur={() => handleRename(session.id)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') handleRename(session.id);
                       if (e.key === 'Escape') {
                         setEditingSessionId(null);
-                        setEditingName('');
+                        setNewTitle('');
                       }
                     }}
                     className="w-full px-2 py-1 rounded border border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500"
@@ -104,12 +101,12 @@ export default function ChatHistory({
                   />
                 ) : (
                   <div className="flex items-center space-x-2">
-                    <span className="font-medium">{session.name}</span>
+                    <span className="font-medium">{session.title}</span>
                     <div
                       onClick={(e) => {
                         e.stopPropagation();
                         setEditingSessionId(session.id);
-                        setEditingName(session.name);
+                        setNewTitle(session.title);
                       }}
                       className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-pointer"
                     >

@@ -5,14 +5,20 @@ import { useSession, signOut } from 'next-auth/react';
 
 interface User {
   id: string;
-  email: string | null;
+  email: string | null | undefined;
   isAdmin: boolean;
+}
+
+interface SessionUser extends User {
+  email: string | null | undefined;
 }
 
 interface AuthContextType {
   user: User | null;
   isAdmin: boolean;
   loading: boolean;
+  error: Error | null;
+  login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -20,6 +26,8 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   isAdmin: false,
   loading: true,
+  error: null,
+  login: async () => {},
   logout: async () => {},
 });
 
@@ -36,9 +44,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (session?.user) {
       setUser({
-        id: (session.user as any).id,
+        id: (session.user as SessionUser).id,
         email: session.user.email,
-        isAdmin: (session.user as any).isAdmin || false,
+        isAdmin: (session.user as SessionUser).isAdmin || false,
       });
     } else {
       setUser(null);
@@ -57,6 +65,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         isAdmin: user?.isAdmin || false,
         loading,
+        error: null,
+        login: async () => {},
         logout,
       }}
     >

@@ -34,7 +34,7 @@ export async function GET(request: Request) {
     }
 
     // Perform the database query
-    let dbQuery = supabase.from(table).select(query || '*');
+    const dbQuery = supabase.from(table).select(query || '*');
 
     const { data, error } = await dbQuery;
 

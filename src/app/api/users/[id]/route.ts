@@ -3,6 +3,16 @@ import { createClient } from '@supabase/supabase-js';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 
+interface SessionUser {
+  id: string;
+  email: string;
+  isAdmin: boolean;
+}
+
+interface Session {
+  user: SessionUser;
+}
+
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
@@ -14,8 +24,8 @@ export async function PATCH(
 ) {
   try {
     // Check if user is authenticated and is admin
-    const session = await getServerSession(authOptions);
-    if (!session?.user || !(session.user as any).isAdmin) {
+    const session = await getServerSession(authOptions) as Session | null;
+    if (!session?.user || !(session.user as SessionUser).isAdmin) {
       return new NextResponse(JSON.stringify({ error: 'Unauthorized' }), {
         status: 403,
         headers: { 'Content-Type': 'application/json' },
@@ -59,8 +69,8 @@ export async function DELETE(
 ) {
   try {
     // Check if user is authenticated and is admin
-    const session = await getServerSession(authOptions);
-    if (!session?.user || !(session.user as any).isAdmin) {
+    const session = await getServerSession(authOptions) as Session | null;
+    if (!session?.user || !(session.user as SessionUser).isAdmin) {
       return new NextResponse(JSON.stringify({ error: 'Unauthorized' }), {
         status: 403,
         headers: { 'Content-Type': 'application/json' },

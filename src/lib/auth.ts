@@ -3,6 +3,16 @@ import CredentialsProvider from 'next-auth/providers/credentials';
 import { compare } from 'bcryptjs';
 import { dbService } from '@/services/db';
 
+interface User {
+  id: string;
+  email: string;
+  isAdmin: boolean;
+}
+
+interface Session {
+  user: User;
+}
+
 export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
@@ -52,15 +62,15 @@ export const authOptions: NextAuthOptions = {
   callbacks: {
     async jwt({ token, user }) {
       if (user) {
-        token.isAdmin = user.isAdmin;
-        token.id = user.id;
+        token.isAdmin = (user as User).isAdmin;
+        token.id = (user as User).id;
       }
       return token;
     },
     async session({ session, token }) {
       if (session.user) {
-        (session.user as any).isAdmin = token.isAdmin;
-        (session.user as any).id = token.id;
+        (session as Session).user.isAdmin = token.isAdmin || false;
+        (session as Session).user.id = token.id || '';
       }
       return session;
     }

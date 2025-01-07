@@ -1,10 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import ReactMarkdown from 'react-markdown';
-import { apiService } from '@/services/api';
-import Editor from '@monaco-editor/react';
 import {
   DndContext,
   closestCenter,
@@ -66,8 +64,6 @@ interface SortableItemProps {
 
 function SortableItem({ id, file, isSelected, onSelect }: SortableItemProps) {
   const {
-    attributes,
-    listeners,
     setNodeRef,
     transform,
     transition,
@@ -85,9 +81,9 @@ function SortableItem({ id, file, isSelected, onSelect }: SortableItemProps) {
       ref={setNodeRef}
       style={style}
       className={`relative touch-none ${isDragging ? 'z-50' : ''}`}
+      onClick={() => onSelect(file)}
     >
       <button
-        onClick={() => onSelect(file)}
         className={`w-full px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-slate-700 ${
           isSelected ? 'bg-gray-50 dark:bg-slate-700' : ''
         }`}
@@ -101,33 +97,28 @@ function SortableItem({ id, file, isSelected, onSelect }: SortableItemProps) {
   );
 }
 
+// Update the code component type
+interface CodeProps {
+  className?: string;
+  children: string;
+  [key: string]: unknown;
+}
+
 export default function AdminDocsPage() {
   const [files, setFiles] = useState<DocFile[]>([]);
   const [selectedFile, setSelectedFile] = useState<DocFile | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [content, setContent] = useState('');
   const [title, setTitle] = useState('');
-  const [previewMode, setPreviewMode] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [currentPath, setCurrentPath] = useState('/');
   const { isAdmin } = useAuth();
   const router = useRouter();
-  const { data: session, status: sessionStatus } = useSession();
+  const { status: sessionStatus } = useSession();
 
-  useEffect(() => {
-    if (sessionStatus === 'loading') return;
-    
-    if (!isAdmin || sessionStatus !== 'authenticated') {
-      signIn(undefined, { callbackUrl: window.location.pathname });
-    } else {
-      fetchDocs();
-    }
-  }, [isAdmin, sessionStatus]);
-
-  const fetchDocs = async () => {
+  const fetchDocs = useCallback(async () => {
     try {
-      setLoading(true);
+      setError('');
       const response = await fetch('/api/docs', {
         credentials: 'include',
         headers: {
@@ -144,25 +135,22 @@ export default function AdminDocsPage() {
       }
       
       const data = await response.json();
-      
-      const docFiles = data.sections.map((section: any, index: number) => ({
-        id: section.id,
-        title: section.title,
-        content: section.content,
-        lastModified: new Date().toISOString(),
-        path: section.id.includes('/') ? section.id.split('/').slice(0, -1).join('/') : '/',
-        order: index
-      }));
-      
-      setFiles(docFiles);
-      setError('');
+      setFiles(data.sections);
     } catch (err) {
-      console.error('Error fetching documentation:', err);
-      setError('Failed to fetch documentation');
-    } finally {
-      setLoading(false);
+      console.error('Error fetching docs:', err);
+      setError(err instanceof Error ? err.message : 'Failed to fetch documentation');
     }
-  };
+  }, [router]);
+
+  useEffect(() => {
+    if (sessionStatus === 'loading') return;
+    
+    if (!isAdmin || sessionStatus !== 'authenticated') {
+      signIn(undefined, { callbackUrl: window.location.pathname });
+    } else {
+      fetchDocs();
+    }
+  }, [isAdmin, sessionStatus, fetchDocs]);
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -193,55 +181,28 @@ export default function AdminDocsPage() {
   };
 
   const handleSave = async () => {
-    if (!selectedFile) {
-      setError('No document selected');
-      return;
-    }
-
     try {
-      if (sessionStatus === 'loading') {
-        setError('Please wait while we verify your session...');
-        return;
-      }
-
-      if (sessionStatus !== 'authenticated') {
-        signIn(undefined, { callbackUrl: window.location.pathname });
-        throw new Error('Please sign in to continue');
-      }
-
-      const response = await fetch(`/api/docs/${selectedFile.id}`, {
+      const response = await fetch(`/api/docs/${selectedFile?.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
         },
-        credentials: 'include',
         body: JSON.stringify({
           title,
           content,
-          path: currentPath,
         }),
       });
 
       if (!response.ok) {
-        const errorText = await response.text();
-        if (response.status === 401) {
-          signIn(undefined, { callbackUrl: window.location.pathname });
-          throw new Error('Not authorized - Please sign in');
-        }
-        throw new Error(`${response.status} - ${errorText}`);
+        throw new Error(`HTTP error! status: ${response.status}`);
       }
 
-      const updatedDoc = await response.json();
-      setFiles(files.map(f => f.id === selectedFile.id ? { ...f, title, content } : f));
+      await response.json();
+      
+      await fetchDocs();
       setEditMode(false);
-      setError('');
     } catch (err) {
-      console.error('Error saving document:', err);
-      if (err instanceof Error && (err.message.includes('401') || err.message.includes('sign in'))) {
-        setError(err.message);
-      } else {
-        setError(`Failed to save document: ${err instanceof Error ? err.message : 'Unknown error'}`);
-      }
+      setError(err instanceof Error ? err.message : 'An error occurred');
     }
   };
 
@@ -339,18 +300,8 @@ export default function AdminDocsPage() {
     }
   };
 
-  const getSubdirectories = () => {
-    const paths = new Set(files.map(file => file.path));
-    return Array.from(paths)
-      .filter(path => path.startsWith(currentPath) && path !== currentPath)
-      .filter(path => {
-        const relativePath = path.slice(currentPath.length);
-        return !relativePath.includes('/') || relativePath.split('/').length === 1;
-      });
-  };
-
   const markdownComponents = {
-    code({ className, children, ...props }: any) {
+    code({ className, children, ...props }: CodeProps) {
       const match = /language-(\w+)/.exec(className || '');
       const language = match ? match[1] : '';
       const isInline = !match;

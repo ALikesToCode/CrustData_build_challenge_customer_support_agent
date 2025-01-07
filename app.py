@@ -24,7 +24,15 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
 from uuid import UUID
 
+# Load environment variables
 load_dotenv()
+
+# API endpoints mapping
+CRUSTDATA_ENDPOINTS = {
+    "query": "/api/v1/query",
+    "ingest": "/api/v1/ingest",
+    "delete": "/api/v1/delete"
+}
 
 # Load Gemini API key
 GOOGLE_API_KEY = os.getenv("GEMINI_API_KEY")
@@ -51,9 +59,9 @@ redis_client = redis.Redis(
     decode_responses=True
 )
 
-# Initialize Supabase client (but don't expose it directly)
+# Initialize Supabase client
 supabase_url = os.getenv("NEXT_PUBLIC_SUPABASE_URL")
-supabase_key = os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY")  # Use the anon key for database operations
+supabase_key = os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY")
 supabase: Client = create_client(supabase_url, supabase_key)
 
 # Initialize SQLAlchemy engine and session

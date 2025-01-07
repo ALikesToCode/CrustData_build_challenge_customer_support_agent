@@ -5,6 +5,23 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
 
+interface DocData {
+  title: string;
+  content: string;
+  order?: number;
+  path?: string;
+}
+
+interface SessionUser {
+  id: string;
+  email: string;
+  isAdmin: boolean;
+}
+
+interface Session {
+  user: SessionUser;
+}
+
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
@@ -16,16 +33,31 @@ export async function GET(
 ) {
   try {
     const { id } = params;
-    const filePath = path.join(process.cwd(), 'docs', `${id}.md`);
-    const content = await fs.readFile(filePath, 'utf-8');
-    return new NextResponse(content, {
-      headers: { 'Content-Type': 'text/markdown' },
+    
+    // Fetch doc from Supabase
+    const { data: doc, error } = await supabase
+      .from('docs')
+      .select('id, title, content, order, created_at, updated_at')
+      .eq('id', id)
+      .single();
+
+    if (error) {
+      console.error('Error fetching doc:', error);
+      return new NextResponse(JSON.stringify({ error: 'Failed to fetch doc' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    return new NextResponse(JSON.stringify(doc), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
     });
   } catch (error) {
     console.error('Error loading documentation page:', error);
     return NextResponse.json(
       { error: 'Failed to load documentation page' },
-      { status: 404 }
+      { status: 500 }
     );
   }
 }
@@ -35,26 +67,49 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.is_admin) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      );
+    const session = await getServerSession(authOptions) as Session | null;
+    if (!session?.user?.isAdmin) {
+      return new NextResponse(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
 
+    const data = await request.json() as DocData;
     const { id } = params;
-    const content = await request.text();
-    const filePath = path.join(process.cwd(), 'docs', `${id}.md`);
-    await fs.writeFile(filePath, content, 'utf-8');
 
-    return NextResponse.json({ success: true });
+    // Update doc in Supabase
+    const { data: doc, error } = await supabase
+      .from('docs')
+      .update({
+        title: data.title,
+        content: data.content,
+        order: data.order,
+        path: data.path,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Error updating doc:', error);
+      return new NextResponse(JSON.stringify({ error: 'Failed to update doc' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    return new NextResponse(JSON.stringify(doc), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
   } catch (error) {
-    console.error('Error saving documentation page:', error);
-    return NextResponse.json(
-      { error: 'Failed to save documentation page' },
-      { status: 500 }
-    );
+    console.error('Error in update doc API:', error);
+    return new NextResponse(JSON.stringify({ error: 'Internal server error' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    });
   }
 }
 
@@ -63,9 +118,8 @@ export async function PATCH(
   { params }: { params: { id: string } }
 ) {
   try {
-    // Check if user is authenticated and is admin
-    const session = await getServerSession(authOptions);
-    if (!session?.user || !(session.user as any).isAdmin) {
+    const session = await getServerSession(authOptions) as Session | null;
+    if (!session?.user?.isAdmin) {
       return new NextResponse(JSON.stringify({ error: 'Unauthorized' }), {
         status: 403,
         headers: { 'Content-Type': 'application/json' },
@@ -158,7 +212,7 @@ export async function DELETE(
   try {
     // Check if user is authenticated and is admin
     const session = await getServerSession(authOptions);
-    if (!session?.user || !(session.user as any).isAdmin) {
+    if (!session?.user || !(session.user as SessionUser).isAdmin) {
       return new NextResponse(JSON.stringify({ error: 'Unauthorized' }), {
         status: 403,
         headers: { 'Content-Type': 'application/json' },

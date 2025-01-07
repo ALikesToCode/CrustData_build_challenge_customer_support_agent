@@ -1,10 +1,11 @@
 'use client';
 
+import React from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import LoginModal from '@/components/LoginModal';
 
 const ALLOW_SIGNUP = false; // This would typically come from env
@@ -12,7 +13,7 @@ const ALLOW_SIGNUP = false; // This would typically come from env
 export default function Navbar() {
   const { user, logout } = useAuth();
   const pathname = usePathname();
-  const { theme, setTheme, resolvedTheme } = useTheme();
+  const { setTheme, resolvedTheme } = useTheme();
   
   // Group all useState hooks together
   const [mounted, setMounted] = useState(false);

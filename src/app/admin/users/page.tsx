@@ -16,7 +16,7 @@ export default function AdminUsersPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const { isAdmin, user } = useAuth();
+  const { isAdmin } = useAuth();
   const router = useRouter();
 
   useEffect(() => {

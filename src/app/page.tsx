@@ -7,9 +7,6 @@ import LoginModal from '@/components/LoginModal';
 import { useState } from 'react';
 import { ChatBubbleLeftIcon, ChartBarIcon, UsersIcon } from '@heroicons/react/24/outline';
 
-// Move to environment variables
-const ALLOW_SIGNUP = process.env.NEXT_PUBLIC_ALLOW_SIGNUP === 'true';
-
 export default function HomePage() {
   const { user } = useAuth();
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);

@@ -8,6 +8,8 @@ import rehypeSanitize from 'rehype-sanitize';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
+import SyntaxHighlighter from 'react-syntax-highlighter';
+import { oneDark } from 'react-syntax-highlighter/dist/cjs/styles/prism';
 
 interface WikiProps {
   className?: string;
@@ -83,6 +85,40 @@ export const Wiki: React.FC<WikiProps> = ({ className = '' }) => {
     } catch (error) {
       console.error('Error saving documentation:', error);
       alert('Failed to save changes. Please try again.');
+    }
+  };
+
+  const components = {
+    code({ inline, className, children, ...props }) {
+      const match = /language-(\w+)/.exec(className || '');
+      return !inline && match ? (
+        <SyntaxHighlighter
+          style={oneDark}
+          language={match[1]}
+          PreTag="div"
+          {...props}
+        >
+          {String(children).replace(/\n$/, '')}
+        </SyntaxHighlighter>
+      ) : (
+        <code className={className} {...props}>
+          {children}
+        </code>
+      );
+    },
+    a({ children, href, ...props }) {
+      return (
+        <Link href={href || '#'} {...props}>
+          {children}
+        </Link>
+      );
+    },
+    table({ children, ...props }) {
+      return (
+        <div className="overflow-x-auto">
+          <table {...props}>{children}</table>
+        </div>
+      );
     }
   };
 
@@ -172,44 +208,7 @@ export const Wiki: React.FC<WikiProps> = ({ className = '' }) => {
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               rehypePlugins={[rehypeRaw, rehypeSanitize]}
-              components={{
-                code({ node, inline, className, children, ...props }) {
-                  const match = /language-(\w+)/.exec(className || '');
-                  return !inline ? (
-                    <pre className="bg-slate-900 text-white p-4 rounded-lg overflow-x-auto">
-                      <code className={className} {...props}>
-                        {children}
-                      </code>
-                    </pre>
-                  ) : (
-                    <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded" {...props}>
-                      {children}
-                    </code>
-                  );
-                },
-                a({ node, children, href, ...props }) {
-                  return (
-                    <a
-                      href={href}
-                      className="text-blue-600 dark:text-blue-400 hover:underline"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      {...props}
-                    >
-                      {children}
-                    </a>
-                  );
-                },
-                table({ node, children, ...props }) {
-                  return (
-                    <div className="overflow-x-auto">
-                      <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-700" {...props}>
-                        {children}
-                      </table>
-                    </div>
-                  );
-                },
-              }}
+              components={components}
             >
               {content}
             </ReactMarkdown>

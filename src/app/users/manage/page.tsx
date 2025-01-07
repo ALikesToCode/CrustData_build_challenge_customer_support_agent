@@ -19,6 +19,17 @@ interface CreateUserData {
   is_admin: boolean;
 }
 
+interface ErrorResponse {
+  message: string;
+  status: number;
+}
+
+interface SessionUser {
+  id: string;
+  email: string;
+  isAdmin: boolean;
+}
+
 export default function ManageUsersPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
@@ -26,8 +37,6 @@ export default function ManageUsersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [createUserData, setCreateUserData] = useState<CreateUserData>({
     email: '',
     password: '',
@@ -37,36 +46,34 @@ export default function ManageUsersPage() {
   const [isCreatingUser, setIsCreatingUser] = useState(false);
 
   useEffect(() => {
-    if (status === 'unauthenticated' || (session?.user && !(session.user as any).isAdmin)) {
+    if (status === 'unauthenticated' || (session?.user && !(session.user as SessionUser).isAdmin)) {
       router.push('/');
       return;
     }
 
-    const fetchUsers = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        const response = await fetch('/api/users');
-
-        if (!response.ok) {
-          const data = await response.json();
-          throw new Error(data.error || `HTTP error! status: ${response.status}`);
-        }
-
-        const data = await response.json();
-        setUsers(data);
-      } catch (err) {
-        console.error('Error fetching users:', err);
-        setError(err instanceof Error ? err.message : 'Failed to fetch users');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    if (status === 'authenticated' && (session.user as any).isAdmin) {
-      fetchUsers();
-    }
+    fetchUsers();
   }, [session, status, router]);
+
+  const fetchUsers = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await fetch('/api/users');
+      
+      if (!response.ok) {
+        const errorData: ErrorResponse = await response.json();
+        throw new Error(errorData.message || 'Failed to fetch users');
+      }
+      
+      const data = await response.json();
+      setUsers(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'An error occurred');
+      console.error('Error fetching users:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,33 +106,25 @@ export default function ManageUsersPage() {
   };
 
   const handleUpdateUser = async (userId: string, isAdmin: boolean) => {
-    if (processingUsers.has(userId)) return;
-
     try {
-      setProcessingUsers(prev => new Set(prev).add(userId));
-      setError(null);
       const response = await fetch(`/api/users/${userId}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({ is_admin: isAdmin }),
       });
 
       if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to update user');
+        const errorData: ErrorResponse = await response.json();
+        throw new Error(errorData.message || 'Failed to update user');
       }
 
-      const updatedUser = await response.json();
-      setUsers(users.map(user => user.id === userId ? updatedUser : user));
+      // Refresh users list
+      await fetchUsers();
     } catch (err) {
-      console.error('Error updating user:', err);
       setError(err instanceof Error ? err.message : 'Failed to update user');
-    } finally {
-      setProcessingUsers(prev => {
-        const next = new Set(prev);
-        next.delete(userId);
-        return next;
-      });
+      console.error('Error updating user:', err);
     }
   };
 

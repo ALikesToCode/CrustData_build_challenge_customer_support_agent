@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
-import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
@@ -14,6 +13,7 @@ import { oneDark } from 'react-syntax-highlighter/dist/cjs/styles/prism';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
+import Image from 'next/image';
 
 // Import languages for syntax highlighting
 import typescript from 'react-syntax-highlighter/dist/cjs/languages/prism/typescript';
@@ -29,9 +29,16 @@ SyntaxHighlighter.registerLanguage('python', python);
 SyntaxHighlighter.registerLanguage('bash', bash);
 SyntaxHighlighter.registerLanguage('json', json);
 
+interface CodeProps {
+  inline?: boolean;
+  className?: string;
+  children: React.ReactNode;
+  [key: string]: unknown;
+}
+
 // Custom components for ReactMarkdown
 const components = {
-  code({ node, inline, className, children, ...props }) {
+  code({ inline, className, children, ...props }: CodeProps) {
     const match = /language-(\w+)/.exec(className || '');
     const language = match ? match[1] : '';
     
@@ -79,6 +86,17 @@ const components = {
       </td>
     );
   },
+  img({ src, alt }) {
+    return (
+      <Image 
+        src={src || ''} 
+        alt={alt || ''} 
+        width={800}
+        height={600}
+        className="rounded-lg shadow-md my-4 max-w-full h-auto"
+      />
+    );
+  },
 };
 
 interface Doc {
@@ -95,14 +113,17 @@ interface CreateDocData {
   content: string;
 }
 
+interface SessionUser {
+  id: string;
+  email: string;
+  isAdmin: boolean;
+}
+
 export default function ManageDocsPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
   const [docs, setDocs] = useState<Doc[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedDoc, setSelectedDoc] = useState<Doc | null>(null);
   const [createDocData, setCreateDocData] = useState<CreateDocData>({
     title: '',
@@ -111,9 +132,11 @@ export default function ManageDocsPage() {
   const [processingDocs, setProcessingDocs] = useState<Set<string>>(new Set());
   const [isCreatingDoc, setIsCreatingDoc] = useState(false);
   const [previewMode, setPreviewMode] = useState<'edit' | 'preview'>('edit');
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
 
   useEffect(() => {
-    if (status === 'unauthenticated' || (session?.user && !(session.user as any).isAdmin)) {
+    if (status === 'unauthenticated' || (session?.user && !(session.user as SessionUser).isAdmin)) {
       router.push('/');
       return;
     }
@@ -121,7 +144,6 @@ export default function ManageDocsPage() {
     const fetchDocs = async () => {
       try {
         setLoading(true);
-        setError(null);
         const response = await fetch('/api/docs');
 
         if (!response.ok) {
@@ -133,13 +155,12 @@ export default function ManageDocsPage() {
         setDocs(data.sections.sort((a: Doc, b: Doc) => a.order - b.order));
       } catch (err) {
         console.error('Error fetching docs:', err);
-        setError(err instanceof Error ? err.message : 'Failed to fetch docs');
       } finally {
         setLoading(false);
       }
     };
 
-    if (status === 'authenticated' && (session.user as any).isAdmin) {
+    if (status === 'authenticated' && (session.user as SessionUser).isAdmin) {
       fetchDocs();
     }
   }, [session, status, router]);
@@ -148,9 +169,18 @@ export default function ManageDocsPage() {
     e.preventDefault();
     if (isCreatingDoc) return;
 
+    // Reset messages
+    setError(null);
+    setSuccess(null);
+
+    // Validate inputs
+    if (!createDocData.title.trim() || !createDocData.content.trim()) {
+      setError('Title and content are required');
+      return;
+    }
+
     try {
       setIsCreatingDoc(true);
-      setError(null);
       const response = await fetch('/api/docs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -160,18 +190,18 @@ export default function ManageDocsPage() {
         }),
       });
 
+      const data = await response.json();
+
       if (!response.ok) {
-        const data = await response.json();
         throw new Error(data.error || 'Failed to create document');
       }
 
-      const newDoc = await response.json();
-      setDocs([...docs, newDoc]);
-      setIsCreateModalOpen(false);
+      setDocs([...docs, data]);
       setCreateDocData({ title: '', content: '' });
-    } catch (err) {
+      setSuccess('Document created successfully!');
+    } catch (err: any) {
       console.error('Error creating document:', err);
-      setError(err instanceof Error ? err.message : 'Failed to create document');
+      setError(err.message || 'Failed to create document');
     } finally {
       setIsCreatingDoc(false);
     }
@@ -182,7 +212,6 @@ export default function ManageDocsPage() {
 
     try {
       setProcessingDocs(prev => new Set(prev).add(docId));
-      setError(null);
       const response = await fetch(`/api/docs/${docId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -196,90 +225,19 @@ export default function ManageDocsPage() {
 
       const updatedDoc = await response.json();
       setDocs(docs.map(doc => doc.id === docId ? updatedDoc : doc));
-      
-      // Update the selected doc and form data
       setSelectedDoc(updatedDoc);
       setCreateDocData({
         title: updatedDoc.title,
         content: updatedDoc.content,
       });
-      setIsEditModalOpen(true);
     } catch (err) {
       console.error('Error updating document:', err);
-      setError(err instanceof Error ? err.message : 'Failed to update document');
     } finally {
       setProcessingDocs(prev => {
         const next = new Set(prev);
         next.delete(docId);
         return next;
       });
-    }
-  };
-
-  const handleDeleteDoc = async (docId: string) => {
-    if (processingDocs.has(docId)) return;
-    if (!window.confirm('Are you sure you want to delete this document?')) {
-      return;
-    }
-
-    try {
-      setProcessingDocs(prev => new Set(prev).add(docId));
-      setError(null);
-      const response = await fetch(`/api/docs/${docId}`, {
-        method: 'DELETE',
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to delete document');
-      }
-
-      setDocs(docs.filter(doc => doc.id !== docId));
-    } catch (err) {
-      console.error('Error deleting document:', err);
-      setError(err instanceof Error ? err.message : 'Failed to delete document');
-    } finally {
-      setProcessingDocs(prev => {
-        const next = new Set(prev);
-        next.delete(docId);
-        return next;
-      });
-    }
-  };
-
-  const handleDragEnd = async (result: any) => {
-    if (!result.destination) return;
-
-    const items = Array.from(docs);
-    const [reorderedItem] = items.splice(result.source.index, 1);
-    items.splice(result.destination.index, 0, reorderedItem);
-
-    // Update order in state
-    const updatedDocs = items.map((doc, index) => ({
-      ...doc,
-      order: index,
-    }));
-    setDocs(updatedDocs);
-
-    // Update order in database
-    try {
-      const response = await fetch('/api/docs/reorder', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          orders: updatedDocs.map(doc => ({
-            id: doc.id,
-            order: doc.order,
-          })),
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to update document order');
-      }
-    } catch (err) {
-      console.error('Error updating document order:', err);
-      setError('Failed to update document order');
     }
   };
 
@@ -303,6 +261,17 @@ export default function ManageDocsPage() {
     <div className="min-h-screen flex flex-col">
       <Navbar />
       <div className="flex-1 bg-white dark:bg-slate-900 pt-16 overflow-hidden">
+        {/* Add error and success messages */}
+        {error && (
+          <div className="mx-4 mb-4 p-4 bg-red-100 border border-red-400 text-red-700 rounded">
+            {error}
+          </div>
+        )}
+        {success && (
+          <div className="mx-4 mb-4 p-4 bg-green-100 border border-green-400 text-green-700 rounded">
+            {success}
+          </div>
+        )}
         {/* Header */}
         <div className="border-b border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
           <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
@@ -318,7 +287,9 @@ export default function ManageDocsPage() {
                   onClick={() => {
                     setSelectedDoc(null);
                     setCreateDocData({ title: '', content: '' });
-                    setIsCreateModalOpen(true);
+                    setPreviewMode('edit');
+                    setError(null);
+                    setSuccess(null);
                   }}
                   className="inline-flex items-center rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-primary-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
                   disabled={isCreatingDoc}
@@ -347,7 +318,6 @@ export default function ManageDocsPage() {
                       title: doc.title,
                       content: doc.content,
                     });
-                    setIsEditModalOpen(true);
                     setPreviewMode('edit');
                   }}
                   className={`w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors ${
@@ -365,7 +335,7 @@ export default function ManageDocsPage() {
 
           {/* Right Content - Editor/Preview */}
           <div className="flex-1 bg-white dark:bg-slate-900 flex flex-col overflow-hidden">
-            {selectedDoc || isCreateModalOpen ? (
+            {selectedDoc || createDocData.title || createDocData.content ? (
               <>
                 {/* Editor Header */}
                 <div className="px-6 py-3 border-b border-slate-200 dark:border-slate-700">
@@ -407,7 +377,7 @@ export default function ManageDocsPage() {
                               content: createDocData.content || selectedDoc.content,
                             });
                           } else {
-                            handleCreateDoc();
+                            handleCreateDoc(new Event('submit') as any);
                           }
                         }}
                         disabled={isCreatingDoc || (selectedDoc && processingDocs.has(selectedDoc.id)) || 
@@ -455,39 +425,7 @@ export default function ManageDocsPage() {
                         <ReactMarkdown
                           remarkPlugins={[remarkGfm, remarkMath]}
                           rehypePlugins={[rehypeRaw, rehypeSanitize, rehypeKatex]}
-                          components={{
-                            ...components,
-                            p: ({children}) => <p className="my-4 text-slate-800 dark:text-slate-200">{children}</p>,
-                            h1: ({children}) => <h1 className="text-3xl font-bold mt-6 mb-4 text-slate-900 dark:text-white">{children}</h1>,
-                            h2: ({children}) => <h2 className="text-2xl font-semibold mt-5 mb-3 text-slate-900 dark:text-white">{children}</h2>,
-                            h3: ({children}) => <h3 className="text-xl font-semibold mt-4 mb-3 text-slate-900 dark:text-white">{children}</h3>,
-                            ul: ({children}) => <ul className="list-disc pl-6 my-4 text-slate-800 dark:text-slate-200">{children}</ul>,
-                            ol: ({children}) => <ol className="list-decimal pl-6 my-4 text-slate-800 dark:text-slate-200">{children}</ol>,
-                            li: ({children}) => <li className="my-1 text-slate-800 dark:text-slate-200">{children}</li>,
-                            blockquote: ({children}) => (
-                              <blockquote className="border-l-4 border-slate-300 dark:border-slate-600 pl-4 py-1 my-4 italic text-slate-700 dark:text-slate-300">
-                                {children}
-                              </blockquote>
-                            ),
-                            a: ({href, children}) => (
-                              <a 
-                                href={href} 
-                                className="text-primary-600 dark:text-primary-400 hover:underline"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                {children}
-                              </a>
-                            ),
-                            img: ({src, alt}) => (
-                              <img 
-                                src={src} 
-                                alt={alt} 
-                                className="rounded-lg shadow-md my-4 max-w-full h-auto"
-                              />
-                            ),
-                            ...components
-                          }}
+                          components={components}
                         >
                           {createDocData.content || '*No content yet. Start writing in the editor.*'}
                         </ReactMarkdown>

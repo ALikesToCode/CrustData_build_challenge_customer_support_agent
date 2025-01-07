@@ -5,6 +5,16 @@ import { authOptions } from '@/lib/auth';
 import fs from 'fs/promises';
 import path from 'path';
 
+interface SessionUser {
+  id: string;
+  email: string;
+  isAdmin: boolean;
+}
+
+interface Session {
+  user: SessionUser;
+}
+
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
@@ -42,8 +52,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     // Check if user is authenticated and is admin
-    const session = await getServerSession(authOptions);
-    if (!session?.user || !(session.user as any).isAdmin) {
+    const session = await getServerSession(authOptions) as Session | null;
+    if (!session?.user || !session.user.isAdmin) {
       return new NextResponse(JSON.stringify({ error: 'Unauthorized' }), {
         status: 403,
         headers: { 'Content-Type': 'application/json' },

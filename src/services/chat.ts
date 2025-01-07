@@ -1,8 +1,3 @@
-interface ChatResponse {
-  response: string;
-  error?: string;
-}
-
 interface Message {
   id: string;
   chat_id: string;
@@ -27,6 +22,16 @@ class ChatService {
     // No need to read environment variable here since we'll use 'use_env'
   }
 
+  private async getAuthHeaders() {
+    // Get the session token from the cookie
+    const response = await fetch('/api/auth/session');
+    const session = await response.json();
+    return {
+      'Content-Type': 'application/json',
+      'Authorization': session?.user ? `Bearer ${session.user.id}` : '',
+    };
+  }
+
   async sendMessage(
     message: string, 
     conversationId: string,
@@ -35,12 +40,11 @@ class ChatService {
   ): Promise<Response> {
     try {
       const api_key = isLoggedIn && userApiKey ? userApiKey : this.defaultApiKey;
+      const headers = await this.getAuthHeaders();
 
       const response = await fetch(`${this.backendUrl}/api/chat`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers,
         body: JSON.stringify({
           message,
           api_key,
@@ -62,7 +66,10 @@ class ChatService {
 
   async getChats(): Promise<{ chats: Chat[] }> {
     try {
-      const response = await fetch(`${this.backendUrl}/api/chats`);
+      const headers = await this.getAuthHeaders();
+      const response = await fetch(`${this.backendUrl}/api/chats`, {
+        headers
+      });
       if (!response.ok) {
         const error = await response.json();
         throw new Error(error.detail || 'Failed to fetch chats');
@@ -76,7 +83,10 @@ class ChatService {
 
   async getChat(chatId: string): Promise<{ chat: Chat; messages: Message[] }> {
     try {
-      const response = await fetch(`${this.backendUrl}/api/chat/${chatId}`);
+      const headers = await this.getAuthHeaders();
+      const response = await fetch(`${this.backendUrl}/api/chat/${chatId}`, {
+        headers
+      });
       if (!response.ok) {
         const error = await response.json();
         throw new Error(error.detail || 'Failed to fetch chat');
@@ -90,11 +100,10 @@ class ChatService {
 
   async createChat(title?: string): Promise<Chat> {
     try {
+      const headers = await this.getAuthHeaders();
       const response = await fetch(`${this.backendUrl}/api/chats`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers,
         body: JSON.stringify({ title: title || "New Conversation" }),
       });
       if (!response.ok) {
@@ -111,11 +120,10 @@ class ChatService {
 
   async updateChat(chatId: string, title: string): Promise<void> {
     try {
+      const headers = await this.getAuthHeaders();
       const response = await fetch(`${this.backendUrl}/api/chat/${chatId}`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers,
         body: JSON.stringify({ title }),
       });
       if (!response.ok) {
@@ -130,8 +138,10 @@ class ChatService {
 
   async deleteChat(chatId: string): Promise<void> {
     try {
+      const headers = await this.getAuthHeaders();
       const response = await fetch(`${this.backendUrl}/api/chat/${chatId}`, {
         method: 'DELETE',
+        headers,
       });
       if (!response.ok) {
         const error = await response.json();

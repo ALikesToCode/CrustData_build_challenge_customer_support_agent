@@ -1,7 +1,14 @@
-import FingerprintJS from '@fingerprintjs/fingerprintjs';
+import FingerprintJS, { Agent } from '@fingerprintjs/fingerprintjs';
+
+export interface RateLimitResponse {
+  success: boolean;
+  remaining: number;
+  reset: number;
+  error?: string;
+}
 
 class RateLimitService {
-  private fpPromise: Promise<any> | null = null;
+  private fpPromise: Promise<Agent> | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {

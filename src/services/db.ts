@@ -1,5 +1,5 @@
 class DatabaseService {
-  private async request(method: string, url: string, body?: any) {
+  private async request(method: string, url: string, body?: Record<string, unknown>) {
     try {
       const options: RequestInit = {
         method,
@@ -39,7 +39,7 @@ class DatabaseService {
     }
   }
 
-  async insert(table: string, data: any) {
+  async insert(table: string, data: Record<string, unknown>) {
     try {
       return this.request('POST', '', { table, data });
     } catch (error) {
