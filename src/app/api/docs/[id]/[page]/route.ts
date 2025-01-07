@@ -4,20 +4,12 @@ import path from 'path';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 
-type RouteParams = {
-  params: {
-    id: string;
-    page: string;
-  };
-  searchParams: { [key: string]: string | string[] | undefined };
-};
-
 export async function GET(
   request: NextRequest,
-  context: RouteParams
-) {
+  { params }: { params: { id: string; page: string } }
+): Promise<NextResponse> {
   try {
-    const { id, page } = context.params;
+    const { id, page } = params;
     const filePath = path.join(process.cwd(), 'docs', id, `${page}.md`);
     const content = await fs.readFile(filePath, 'utf-8');
     return new NextResponse(content, {
@@ -34,10 +26,11 @@ export async function GET(
 
 export async function PUT(
   request: NextRequest,
-  context: RouteParams
-) {
+  { params }: { params: { id: string; page: string } }
+): Promise<NextResponse> {
   try {
     const session = await getServerSession(authOptions);
+    // @ts-ignore - is_admin is added by our auth configuration
     if (!session?.user?.is_admin) {
       return NextResponse.json(
         { error: 'Unauthorized' },
@@ -45,7 +38,7 @@ export async function PUT(
       );
     }
 
-    const { id, page } = context.params;
+    const { id, page } = params;
     const content = await request.text();
     const filePath = path.join(process.cwd(), 'docs', id, `${page}.md`);
     
