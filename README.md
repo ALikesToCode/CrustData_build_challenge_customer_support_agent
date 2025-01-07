@@ -89,7 +89,6 @@ ADMIN_PASSWORD=your_admin_password
 # Database URLs
 DATABASE_URL=your_supabase_database_url
 POSTGRES_URL=your_supabase_postgres_url
-POSTGRES_PRISMA_URL=your_supabase_prisma_url
 POSTGRES_URL_NON_POOLING=your_supabase_non_pooling_url
 
 # Supabase Configuration
