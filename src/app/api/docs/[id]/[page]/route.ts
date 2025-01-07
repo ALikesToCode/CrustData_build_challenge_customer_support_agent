@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 import fs from 'fs/promises';
 import path from 'path';
 import { getServerSession } from 'next-auth';
@@ -16,9 +17,9 @@ async function getDocumentPath(id: string, page: string): Promise<string> {
 }
 
 export async function GET(
-  _req: Request,
+  request: NextRequest,
   context: { params: { id: string; page: string } }
-) {
+): Promise<Response> {
   const { id, page } = context.params;
   
   try {
@@ -48,9 +49,9 @@ export async function GET(
 }
 
 export async function PUT(
-  request: Request,
+  request: NextRequest,
   context: { params: { id: string; page: string } }
-) {
+): Promise<Response> {
   const { id, page } = context.params;
   
   try {
