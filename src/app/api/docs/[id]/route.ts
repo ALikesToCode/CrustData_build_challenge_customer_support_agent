@@ -7,11 +7,11 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 
 export async function GET(
-  request: Request,
-  context: { params: { id: string } }
-): Promise<Response> {
+  _req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
   try {
-    const { id } = context.params;
+    const { id } = await params;
     const dirPath = path.join(process.cwd(), 'docs', id);
     
     // Check if directory exists
@@ -49,10 +49,11 @@ export async function GET(
 }
 
 export async function DELETE(
-  request: Request,
-  context: { params: { id: string } }
-): Promise<Response> {
+  _req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
   try {
+    const { id } = await params;
     const session = await getServerSession(authOptions);
     
     // @ts-expect-error - is_admin is added by our auth configuration
@@ -63,7 +64,6 @@ export async function DELETE(
       );
     }
 
-    const { id } = context.params;
     const dirPath = path.join(process.cwd(), 'docs', id);
 
     // Check if directory exists
