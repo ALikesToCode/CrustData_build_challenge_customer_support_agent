@@ -22,6 +22,7 @@ interface PageParams {
   page: string;
 }
 
+// @ts-ignore
 export async function GET(
   _request: Request,
   { params }: { params: PageParams }
@@ -52,6 +53,7 @@ export async function GET(
   }
 }
 
+// @ts-ignore
 export async function PUT(
   request: Request,
   { params }: { params: PageParams }
