@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 export async function POST(request: Request) {
   try {
-    const { message, api_key, model } = await request.json();
+    const { message, api_key = 'use_env' } = await request.json();
 
     // Forward the request to the Python backend
     const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL}/api/chat`, {
@@ -10,16 +10,19 @@ export async function POST(request: Request) {
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ message, api_key, model }),
+      body: JSON.stringify({ message, api_key }),
     });
 
-    if (!response.ok) {
-      const error = await response.json();
-      return NextResponse.json(error, { status: response.status });
-    }
+    // Handle streaming response
+    const headers = new Headers(response.headers);
+    headers.set('Content-Type', 'text/event-stream');
+    headers.set('Cache-Control', 'no-cache');
+    headers.set('Connection', 'keep-alive');
 
-    const data = await response.json();
-    return NextResponse.json(data);
+    return new Response(response.body, {
+      headers,
+      status: response.status,
+    });
   } catch (error) {
     console.error('Chat error:', error);
     return NextResponse.json(

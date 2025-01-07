@@ -1,8 +1,10 @@
 import './globals.css'
 import { Inter } from 'next/font/google'
+import { Metadata } from 'next'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { Providers } from './providers'
+import { Toaster } from "@/components/ui"
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -23,6 +25,7 @@ export default async function RootLayout({
       <body className={inter.className}>
         <Providers session={session}>
           {children}
+          <Toaster />
         </Providers>
       </body>
     </html>

@@ -31,9 +31,7 @@ export async function POST(request: NextRequest) {
           reset_at: resetTime
         },
         {
-          onConflict: 'key',
-          // If exists, increment count if not expired, or reset if expired
-          defaultOptions: { returning: 'representation' }
+          onConflict: 'key'
         }
       )
       .select()
@@ -99,4 +97,4 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
-} 
+}

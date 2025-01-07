@@ -1,51 +1,115 @@
 import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 import fs from 'fs/promises';
 import path from 'path';
 
-interface DocSection {
-  id: string;
-  title: string;
-  content: string;
-}
-
-async function getDocumentationFiles(): Promise<DocSection[]> {
-  const docsDir = path.join(process.cwd(), 'docs');
-  const files = await fs.readdir(docsDir);
-  const markdownFiles = files.filter(file => file.endsWith('.md'));
-
-  const sections = await Promise.all(
-    markdownFiles.map(async (filename) => {
-      const filePath = path.join(docsDir, filename);
-      const content = await fs.readFile(filePath, 'utf-8');
-      const titleMatch = content.match(/^#\s+(.+)$/m);
-      const title = titleMatch ? titleMatch[1] : filename.replace('.md', '');
-      const id = filename.replace('.md', '');
-
-      return {
-        id,
-        title,
-        content,
-      };
-    })
-  );
-
-  return sections.sort((a, b) => {
-    // Always put index first
-    if (a.id === 'index') return -1;
-    if (b.id === 'index') return 1;
-    return a.title.localeCompare(b.title);
-  });
-}
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!
+);
 
 export async function GET() {
   try {
-    const sections = await getDocumentationFiles();
-    return NextResponse.json({ sections });
+    // Fetch docs from Supabase
+    const { data: docs, error } = await supabase
+      .from('docs')
+      .select('id, title, content, order, created_at, updated_at')
+      .order('order', { ascending: true });
+
+    if (error) {
+      console.error('Error fetching docs:', error);
+      return new NextResponse(JSON.stringify({ error: 'Failed to fetch docs' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    return new NextResponse(JSON.stringify({ sections: docs }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
   } catch (error) {
-    console.error('Error loading documentation files:', error);
-    return NextResponse.json(
-      { error: 'Failed to load documentation files' },
-      { status: 500 }
-    );
+    console.error('Error in docs API:', error);
+    return new NextResponse(JSON.stringify({ error: 'Internal server error' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    // Check if user is authenticated and is admin
+    const session = await getServerSession(authOptions);
+    if (!session?.user || !(session.user as any).isAdmin) {
+      return new NextResponse(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    const { title, content, order } = await request.json();
+
+    // Validate input
+    if (!title || !content) {
+      return new NextResponse(JSON.stringify({ error: 'Title and content are required' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    // Create doc in Supabase
+    const { data: doc, error } = await supabase
+      .from('docs')
+      .insert({
+        title,
+        content,
+        order: order || 0,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Error creating doc:', error);
+      return new NextResponse(JSON.stringify({ error: 'Failed to create doc' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    // Save the markdown file in the docs directory
+    try {
+      // Create a filename from the title (sanitize it first)
+      const sanitizedTitle = title.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const filename = `${sanitizedTitle}.md`;
+      const docsDir = path.join(process.cwd(), 'docs');
+      
+      // Create docs directory if it doesn't exist
+      await fs.mkdir(docsDir, { recursive: true });
+      
+      // Write the file
+      await fs.writeFile(path.join(docsDir, filename), content, 'utf-8');
+    } catch (fsError) {
+      console.error('Error saving markdown file:', fsError);
+      // Delete the doc from Supabase if file save fails
+      await supabase.from('docs').delete().eq('id', doc.id);
+      return new NextResponse(JSON.stringify({ error: 'Failed to save markdown file' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    return new NextResponse(JSON.stringify(doc), {
+      status: 201,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  } catch (error) {
+    console.error('Error in create doc API:', error);
+    return new NextResponse(JSON.stringify({ error: 'Internal server error' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    });
   }
 } 

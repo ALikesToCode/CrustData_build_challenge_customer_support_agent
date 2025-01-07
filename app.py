@@ -1,24 +1,27 @@
 import os
 import re
 import json
+import asyncio
+from datetime import datetime, timedelta
+import hashlib
+import threading
+from typing import Dict, List, Tuple, Any, Optional
+
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 import google.generativeai as genai
 from dotenv import load_dotenv
-from typing import Dict, List, Tuple, Any, Optional
-import asyncio
-from datetime import datetime, timedelta
 import bcrypt
 import jwt
 from supabase import create_client, Client
-import hashlib
 import redis
-import json
+from watchdog.observers import Observer
+from watchdog.events import FileSystemEventHandler
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 load_dotenv()
 
@@ -35,6 +38,18 @@ supabase_url = os.getenv("SUPABASE_URL")
 supabase_key = os.getenv("SUPABASE_ANON_KEY")  # Use the anon key for database operations
 supabase: Client = create_client(supabase_url, supabase_key)
 
+# Initialize SQLAlchemy engine and session
+DATABASE_URL = os.getenv("DATABASE_URL")
+engine = create_engine(DATABASE_URL)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
 app = FastAPI()
 
 # Configure CORS with specific origins
@@ -49,6 +64,46 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Global variable to store documentation content
+api_docs_cache = None
+docs_lock = threading.Lock()
+
+class DocsChangeHandler(FileSystemEventHandler):
+    def on_modified(self, event):
+        if not event.is_directory and event.src_path.endswith('.md'):
+            print(f"File {event.src_path} has been modified")
+            # Here you can add logic to reload the documentation
+
+    def on_created(self, event):
+        if not event.is_directory and event.src_path.endswith('.md'):
+            print(f"\n=== New documentation file created: {event.src_path} ===")
+            global api_docs_cache
+            with docs_lock:
+                api_docs_cache = fetch_documentation()
+                print("Documentation cache updated")
+
+    def on_deleted(self, event):
+        if not event.is_directory and event.src_path.endswith('.md'):
+            print(f"\n=== Documentation file deleted: {event.src_path} ===")
+            global api_docs_cache
+            with docs_lock:
+                api_docs_cache = fetch_documentation()
+                print("Documentation cache updated")
+
+def setup_docs_watcher():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    docs_dir = os.path.join(base_dir, 'docs')
+    
+    # Create docs directory if it doesn't exist
+    os.makedirs(docs_dir, exist_ok=True)
+    
+    event_handler = DocsChangeHandler()
+    observer = Observer()
+    observer.schedule(event_handler, docs_dir, recursive=True)
+    observer.start()
+    print(f"\n=== Started watching docs directory: {docs_dir} ===")
+    return observer
 
 # User models
 class UserBase(BaseModel):
@@ -165,22 +220,161 @@ if not GOOGLE_API_KEY:
 
 try:
     genai.configure(api_key=GOOGLE_API_KEY)
-    model = genai.GenerativeModel("gemini-2.0-flash-exp")
+    model = genai.GenerativeModel("gemini-1.5-flash")
 except Exception as e:
     raise RuntimeError(f"Failed to initialize Gemini model: {str(e)}")
 
-# Crustdata API endpoints
-CRUSTDATA_ENDPOINTS = {
-    "discovery": "https://api.crustdata.com/v1/discovery",
-    "enrichment": "https://api.crustdata.com/v1/enrichment",
-    "dataset": "https://api.crustdata.com/v1/dataset"
+# API function declarations
+api_functions = {
+    "function_declarations": [
+        {
+            "name": "make_api_request",
+            "description": "Make an API request to a specified endpoint with given parameters",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "endpoint": {
+                        "type": "string",
+                        "description": "The API endpoint to call"
+                    },
+                    "method": {
+                        "type": "string",
+                        "description": "HTTP method (GET, POST, etc.)",
+                        "enum": ["GET", "POST", "PUT", "DELETE", "PATCH"]
+                    },
+                    "params": {
+                        "type": "object",
+                        "description": "Request parameters or body"
+                    },
+                    "headers": {
+                        "type": "object",
+                        "description": "Request headers"
+                    }
+                },
+                "required": ["endpoint", "method"]
+            }
+        }
+    ]
 }
 
-# Documentation files
-DOC_FILES = [
-    os.path.join("docs", "Discovery_And_Enrichment_API.md"),
-    os.path.join("docs", "examples.md")
-]
+class ChatRequest(BaseModel):
+    message: str
+    api_key: Optional[str] = None
+    crustdata_api_key: Optional[str] = None
+    conversation_id: Optional[str] = None
+
+class ConversationState:
+    def __init__(self):
+        self.conversations = {}
+        self.lock = asyncio.Lock()
+    
+    async def get_history(self, conversation_id: str) -> List[Dict]:
+        async with self.lock:
+            return self.conversations.get(conversation_id, [])
+    
+    async def add_message(self, conversation_id: str, role: str, content: str):
+        async with self.lock:
+            if conversation_id not in self.conversations:
+                self.conversations[conversation_id] = []
+            self.conversations[conversation_id].append({
+                "role": role,
+                "content": content,
+                "timestamp": datetime.now().isoformat()
+            })
+
+# Initialize conversation state
+conversation_state = ConversationState()
+
+async def validate_api_request(endpoint: str, method: str, params: dict = None, headers: dict = None) -> Tuple[bool, str, List[str]]:
+    """Validate an API request before executing it."""
+    try:
+        # Add Crustdata API key to headers if provided
+        if headers and "x-api-key" in headers:
+            test_headers = headers.copy()
+        else:
+            return False, "Missing API key", ["Add 'x-api-key' header with your Crustdata API key"]
+
+        # Test the request with minimal payload first
+        async with httpx.AsyncClient() as client:
+            test_response = await client.request(
+                method=method,
+                url=endpoint,
+                headers=test_headers,
+                timeout=5.0
+            )
+
+        if test_response.status_code == 401:
+            return False, "Invalid API key", ["Check if your Crustdata API key is valid"]
+        elif test_response.status_code == 403:
+            return False, "Forbidden", ["Verify you have permission to access this endpoint"]
+        elif test_response.status_code >= 400:
+            return False, f"API error: {test_response.status_code}", [
+                "Verify the endpoint URL is correct",
+                "Check if the endpoint is available",
+                "Ensure your request format matches the API requirements"
+            ]
+
+        return True, "", []
+
+    except Exception as e:
+        return False, str(e), [
+            "Check your internet connection",
+            "Verify the API endpoint is accessible",
+            "Ensure the request is properly formatted"
+        ]
+
+async def execute_api_request(endpoint: str, method: str, params: dict = None, headers: dict = None) -> dict:
+    """Execute an API request with validation and error handling."""
+    # Validate request first
+    is_valid, error, suggestions = await validate_api_request(endpoint, method, params, headers)
+    if not is_valid:
+        return {
+            "error": error,
+            "suggestions": suggestions,
+            "status": "error"
+        }
+
+    try:
+        async with httpx.AsyncClient() as client:
+            request_kwargs = {
+                "url": endpoint,
+                "method": method,
+                "headers": headers or {},
+                "timeout": 30.0
+            }
+            
+            if params:
+                if method == "GET":
+                    request_kwargs["params"] = params
+                else:
+                    request_kwargs["json"] = params
+            
+            response = await client.request(**request_kwargs)
+            
+            try:
+                result = response.json()
+                return {
+                    "data": result,
+                    "status": "success" if response.status_code < 400 else "error",
+                    "status_code": response.status_code
+                }
+            except json.JSONDecodeError:
+                return {
+                    "text": response.text,
+                    "status": "success" if response.status_code < 400 else "error",
+                    "status_code": response.status_code
+                }
+                
+    except Exception as e:
+        return {
+            "error": str(e),
+            "status": "error",
+            "suggestions": [
+                "Check your internet connection",
+                "Verify the API endpoint is accessible",
+                "Ensure the request is properly formatted"
+            ]
+        }
 
 # Cache configuration
 CACHE_EXPIRY = 3600  # 1 hour in seconds
@@ -315,105 +509,6 @@ class RateLimiter:
 # Initialize rate limiter
 rate_limiter = RateLimiter()
 
-async def execute_api_request(endpoint: str, params: dict) -> APIResponse:
-    """Execute an API request and analyze the response."""
-    try:
-        async with httpx.AsyncClient() as client:
-            response = await client.post(endpoint, json=params, timeout=30.0)
-            
-            try:
-                response_data = response.json()
-            except json.JSONDecodeError:
-                return APIResponse(False, error="Invalid JSON response", suggestions=[
-                    "Check if the API endpoint is correct",
-                    "Verify the response format"
-                ])
-
-            if response.status_code == 200:
-                return APIResponse(True, data=response_data)
-            
-            # Analyze error response and provide suggestions
-            error_msg = response_data.get('error', {}).get('message', str(response.text))
-            suggestions = analyze_error_and_suggest_fixes(error_msg, params, endpoint)
-            
-            return APIResponse(False, error=error_msg, suggestions=suggestions)
-            
-    except httpx.TimeoutException:
-        return APIResponse(False, error="Request timed out", suggestions=[
-            "Check your internet connection",
-            "The API endpoint might be experiencing high latency",
-            "Consider increasing the timeout value"
-        ])
-    except Exception as e:
-        return APIResponse(False, error=str(e), suggestions=[
-            "Verify the API endpoint is accessible",
-            "Check your network connection",
-            "Ensure the request payload is properly formatted"
-        ])
-
-def analyze_error_and_suggest_fixes(error_msg: str, params: dict, endpoint: str) -> List[str]:
-    """Analyze API errors and suggest fixes."""
-    suggestions = []
-    
-    # Common error patterns and their fixes
-    if "authentication" in error_msg.lower() or "unauthorized" in error_msg.lower():
-        suggestions.extend([
-            "Check if your API key is valid",
-            "Ensure the API key has the necessary permissions",
-            "Verify the API key is properly formatted"
-        ])
-    
-    if "validation" in error_msg.lower():
-        suggestions.extend([
-            "Verify all required fields are present in the request",
-            "Check the data types of all parameters",
-            "Ensure values are within acceptable ranges"
-        ])
-    
-    if "rate limit" in error_msg.lower():
-        suggestions.extend([
-            "Implement request rate limiting",
-            "Consider upgrading your API plan",
-            "Add exponential backoff to your requests"
-        ])
-    
-    # Parameter-specific suggestions
-    for param, value in params.items():
-        if param in error_msg.lower():
-            suggestions.append(f"Check the value of '{param}': {value}")
-        if value is None or value == "":
-            suggestions.append(f"Parameter '{param}' is empty or null")
-    
-    return suggestions
-
-async def test_and_fix_api_call(call: dict) -> Tuple[bool, dict, List[str], Any]:
-    """Test an API call and attempt to fix any issues."""
-    endpoint = call["endpoint"]
-    original_params = call["params"]
-    
-    # Try the original request
-    response = await execute_api_request(endpoint, original_params)
-    if response.success:
-        return True, original_params, ["API call successful"], response.data
-    
-    # If failed, try to fix common issues
-    fixed_params = original_params.copy()
-    fixes_applied = []
-    
-    # Remove null or empty values
-    for key in list(fixed_params.keys()):
-        if fixed_params[key] is None or fixed_params[key] == "":
-            del fixed_params[key]
-            fixes_applied.append(f"Removed empty parameter: {key}")
-    
-    # Try with fixed parameters
-    if fixes_applied:
-        response = await execute_api_request(endpoint, fixed_params)
-        if response.success:
-            return True, fixed_params, fixes_applied + ["Fixed API call successful"], response.data
-    
-    return False, original_params, response.suggestions, None
-
 def extract_api_calls(text: str) -> list[dict]:
     """Extract API calls from text using regex and parse them."""
     # Look for curl commands or JSON payloads
@@ -446,116 +541,92 @@ def extract_api_calls(text: str) -> list[dict]:
     return api_calls
 
 def fetch_documentation():
-    """Read and combine content from documentation files."""
+    """Read and combine content from all documentation files in docs/ directory."""
     content = []
     base_dir = os.path.dirname(os.path.abspath(__file__))  # Get the directory containing app.py
+    docs_dir = os.path.join(base_dir, 'docs')
     
-    for doc_file in DOC_FILES:
-        try:
-            full_path = os.path.join(base_dir, doc_file)
-            print(f"\n=== Reading documentation from: {full_path} ===")
-            if not os.path.exists(full_path):
-                print(f"Warning: Documentation file does not exist: {full_path}")
-                continue
-                
-            with open(full_path, 'r', encoding='utf-8') as f:
-                file_content = f.read()
-                content.append(f"\n## {os.path.basename(doc_file)}\n")
-                content.append(file_content)
-                print(f"Successfully read {doc_file}")
-        except Exception as e:
-            print(f"Error reading documentation file: {str(e)}")
-            print(f"Base directory: {base_dir}")
-            print(f"Attempted file path: {full_path}")
-            continue
+    print(f"\n=== Reading documentation from directory: {docs_dir} ===")
     
-    if not content:
-        print("Warning: No content was read from documentation files")
-        # Return a default message instead of None
+    if not os.path.exists(docs_dir):
+        print(f"Warning: Documentation directory does not exist: {docs_dir}")
         return """
         # Crustdata API Documentation
         
         The documentation files are currently not available. 
         I can still help you with general API usage questions and best practices.
+        """
+    
+    # Walk through all files in docs directory
+    for root, _, files in os.walk(docs_dir):
+        for file in sorted(files):  # Sort files for consistent ordering
+            if file.endswith('.md'):  # Only process markdown files
+                file_path = os.path.join(root, file)
+                try:
+                    print(f"Reading documentation from: {file_path}")
+                    with open(file_path, 'r', encoding='utf-8') as f:
+                        file_content = f.read()
+                        # Add a header with the relative path from docs directory
+                        rel_path = os.path.relpath(file_path, docs_dir)
+                        content.append(f"\n## {rel_path}\n")
+                        content.append(file_content)
+                        print(f"Successfully read {rel_path}")
+                except Exception as e:
+                    print(f"Error reading documentation file: {str(e)}")
+                    print(f"File path: {file_path}")
+                    continue
+    
+    if not content:
+        print("Warning: No content was read from documentation files")
+        return """
+        # Crustdata API Documentation
         
-        Common endpoints:
-        - Discovery API: https://api.crustdata.com/v1/discovery
-        - Enrichment API: https://api.crustdata.com/v1/enrichment
-        - Dataset API: https://api.crustdata.com/v1/dataset
+        The documentation files are currently not available. 
+        I can still help you with general API usage questions and best practices.
         """
     
     final_content = "\n".join(content)
     print("\n=== Documentation loaded successfully ===")
     return final_content
 
-# Cache for API documentation
-api_docs_cache = None
-
-class ChatRequest(BaseModel):
-    message: str
-    api_key: str
-
 @app.on_event("startup")
 async def startup_event():
-    """Initialize API documentation cache on startup."""
+    """Initialize API documentation cache and start file watcher on startup."""
     global api_docs_cache
     api_docs_cache = fetch_documentation()
+    # Start the file watcher in a separate thread
+    observer = setup_docs_watcher()
+    # Store the observer in app state to prevent garbage collection
+    app.state.docs_observer = observer
 
-@app.get("/", response_class=HTMLResponse)
-async def root(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request})
+@app.on_event("shutdown")
+async def shutdown_event():
+    """Stop the file watcher on shutdown."""
+    if hasattr(app.state, 'docs_observer'):
+        app.state.docs_observer.stop()
+        app.state.docs_observer.join()
+
+async def generate_chat_response(prompt: str):
+    response = model.generate_content(prompt, stream=True)
+    for chunk in response:
+        if chunk.text:
+            yield f"data: {json.dumps({'text': chunk.text})}\n\n"
 
 @app.post("/api/chat")
 async def chat(request: ChatRequest):
-    """Handle chat requests with improved error handling and caching."""
-    if not api_docs_cache:
-        raise HTTPException(
-            status_code=500, 
-            detail={
-                "message": "API documentation not loaded",
-                "suggestion": "Please try again in a few minutes or contact support"
-            }
-        )
-    
-    # Use environment variable if specified
-    effective_api_key = GOOGLE_API_KEY if request.api_key == "use_env" else request.api_key
-    
-    # Configure Gemini with the effective API key
     try:
-        genai.configure(api_key=effective_api_key)
-        model = genai.GenerativeModel("gemini-2.0-flash-exp")
-    except Exception as e:
-        raise HTTPException(
-            status_code=401,
-            detail={
-                "message": "Invalid API key",
-                "suggestion": "Please check your Gemini API key or ensure the environment variable is set correctly"
-            }
-        )
-    
-    # Check rate limit
-    if not await rate_limiter.check_limit(effective_api_key):
-        raise HTTPException(
-            status_code=429,
-            detail={
-                "message": "Too many requests",
-                "suggestion": f"Please wait {REQUEST_WINDOW} seconds before trying again"
-            }
-        )
-    
-    # Check cache
-    cache_key = f"{effective_api_key}:{request.message}"
-    cached_response = await response_cache.get(cache_key)
-    if cached_response:
-        return cached_response
-    
-    try:
-        # Construct the prompt with context and improved formatting
+        # Use the API key from environment if not provided in request
+        api_key = request.api_key or GOOGLE_API_KEY
+        
+        # Configure Gemini with the API key
+        genai.configure(api_key=api_key)
+        model = genai.GenerativeModel("gemini-1.5-flash")
+        
+        # Create the prompt with context
         prompt = f"""You are a helpful customer support agent for Crustdata's APIs. 
         Your job is to help the user with their API questions and provide them with the best possible solutions.
-        You should give them examples of how to use the API and how to fix common issues.
-        You should also think and reason and reflect on your answer before giving it to the user.
-        Give the user only the information they need to know to solve their problem.
+        You can make API requests to help answer questions or demonstrate functionality.
+        Always make api requests if you are giving examples.
         
         Context:
         {api_docs_cache}
@@ -569,57 +640,27 @@ async def chat(request: ChatRequest):
         4. Test all API calls before providing them
         5. Fix any issues found during testing
         6. Include error handling examples
-        7. Provide clear explanations for each API call
-        
-        Please provide a clear, concise, and well-structured answer based on the documentation."""
-        
-        # Get initial response with improved error handling
-        try:
-            response = model.generate_content(prompt)
-            if not response or not response.text:
-                raise ValueError("Empty response from model")
-            response_text = response.text
-        except Exception as e:
-            print(f"Gemini API Error: {str(e)}")  # Add logging
-            raise HTTPException(
-                status_code=500,
-                detail={
-                    "message": f"Failed to generate response: {str(e)}",
-                    "suggestion": "Please try again or rephrase your question"
-                }
-            )
-        
-        response_data = {
-            "response": response_text,
-            "timestamp": datetime.now().isoformat()
-        }
-        
-        # Cache the response
-        await response_cache.set(cache_key, response_data)
-        return response_data
-        
-    except HTTPException:
-        raise  # Re-raise HTTP exceptions
-    except Exception as e:
-        print(f"Unexpected error: {str(e)}")  # Add logging
-        raise HTTPException(
-            status_code=500,
-            detail={
-                "message": f"Internal server error: {str(e)}",
-                "suggestion": "Please try again or contact support if the issue persists"
+        7. Provide clear explanations for each API call"""
+
+        return StreamingResponse(
+            generate_chat_response(prompt),
+            media_type='text/event-stream',
+            headers={
+                'Cache-Control': 'no-cache',
+                'Connection': 'keep-alive',
+                'X-Accel-Buffering': 'no'
             }
         )
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
 
 @app.get("/api/docs", response_class=HTMLResponse)
 async def get_docs():
     """Public endpoint to get API documentation."""
     try:
-        docs_content = ""
-        for doc_file in DOC_FILES:
-            with open(doc_file, 'r') as f:
-                docs_content += f.read() + "\n\n"
-        return docs_content  # Return the string directly, not a dict
+        return HTMLResponse(api_docs_cache)
     except Exception as e:
+        print(f"Error in get_docs: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 def get_rate_limit_key(fingerprint: str, ip: str) -> str:
@@ -633,46 +674,46 @@ def check_rate_limit(key: str) -> Dict[str, int]:
         now = datetime.utcnow()
         
         # Get rate limit info from PostgreSQL
-        with get_db() as db:
-            result = db.execute("""
-                SELECT count, reset_at 
-                FROM rate_limits 
+        db = next(get_db())
+        result = db.execute("""
+            SELECT count, reset_at 
+            FROM rate_limits 
+            WHERE key = :key
+        """, {"key": key}).fetchone()
+        
+        if not result:
+            # Initialize new rate limit
+            db.execute("""
+                INSERT INTO rate_limits (key, count, reset_at)
+                VALUES (:key, 0, :reset_at)
+            """, {
+                "key": key,
+                "reset_at": now + timedelta(hours=24)
+            })
+            db.commit()
+            return {"remaining": 25, "total": 25, "reset_at": (now + timedelta(hours=24)).isoformat()}
+        
+        count, reset_at = result
+        
+        if now >= reset_at:
+            # Reset if 24 hours have passed
+            db.execute("""
+                UPDATE rate_limits 
+                SET count = 0, reset_at = :reset_at
                 WHERE key = :key
-            """, {"key": key}).fetchone()
-            
-            if not result:
-                # Initialize new rate limit
-                db.execute("""
-                    INSERT INTO rate_limits (key, count, reset_at)
-                    VALUES (:key, 0, :reset_at)
-                """, {
-                    "key": key,
-                    "reset_at": now + timedelta(hours=24)
-                })
-                db.commit()
-                return {"remaining": 25, "total": 25, "reset_at": (now + timedelta(hours=24)).isoformat()}
-            
-            count, reset_at = result
-            
-            if now >= reset_at:
-                # Reset if 24 hours have passed
-                db.execute("""
-                    UPDATE rate_limits 
-                    SET count = 0, reset_at = :reset_at
-                    WHERE key = :key
-                """, {
-                    "key": key,
-                    "reset_at": now + timedelta(hours=24)
-                })
-                db.commit()
-                return {"remaining": 25, "total": 25, "reset_at": (now + timedelta(hours=24)).isoformat()}
-            
-            remaining = max(0, 25 - count)
-            return {
-                "remaining": remaining,
-                "total": 25,
-                "reset_at": reset_at.isoformat()
-            }
+            """, {
+                "key": key,
+                "reset_at": now + timedelta(hours=24)
+            })
+            db.commit()
+            return {"remaining": 25, "total": 25, "reset_at": (now + timedelta(hours=24)).isoformat()}
+        
+        remaining = max(0, 25 - count)
+        return {
+            "remaining": remaining,
+            "total": 25,
+            "reset_at": reset_at.isoformat()
+        }
     except Exception as e:
         print(f"Database error in check_rate_limit: {str(e)}")
         return {"remaining": 25, "total": 25, "reset_at": now.isoformat()}
@@ -709,6 +750,73 @@ async def increment_rate_limit(request: Request):
         client_ip = request.client.host
         key = get_rate_limit_key(fingerprint, client_ip)
         
+        db = next(get_db())
+        # Get current rate limit info
+        result = db.execute("""
+            SELECT count, reset_at 
+            FROM rate_limits 
+            WHERE key = :key
+        """, {"key": key}).fetchone()
+        
+        now = datetime.utcnow()
+        
+        if not result:
+            # Initialize new rate limit
+            db.execute("""
+                INSERT INTO rate_limits (key, count, reset_at)
+                VALUES (:key, 1, :reset_at)
+            """, {
+                "key": key,
+                "reset_at": now + timedelta(hours=24)
+            })
+            db.commit()
+            return {
+                "remaining": 24,
+                "total": 25,
+                "isLimited": False
+            }
+        
+        count, reset_at = result
+        
+        if now >= reset_at:
+            # Reset if 24 hours have passed
+            db.execute("""
+                UPDATE rate_limits 
+                SET count = 1, reset_at = :reset_at
+                WHERE key = :key
+            """, {
+                "key": key,
+                "reset_at": now + timedelta(hours=24)
+            })
+            db.commit()
+            return {
+                "remaining": 24,
+                "total": 25,
+                "isLimited": False
+            }
+        
+        # Check if rate limited
+        remaining = max(0, 25 - count)
+        if remaining <= 0:
+            raise HTTPException(status_code=429, detail="Rate limit exceeded")
+        
+        # Increment count
+        db.execute("""
+            UPDATE rate_limits 
+            SET count = count + 1
+            WHERE key = :key
+        """, {"key": key})
+        db.commit()
+        
+        # Get updated remaining count
+        remaining = max(0, 25 - (count + 1))
+        return {
+            "remaining": remaining,
+            "total": 25,
+            "isLimited": remaining <= 0
+        }
+    except HTTPException:
+        raise
         with get_db() as db:
             # Get current rate limit info
             result = db.execute("""

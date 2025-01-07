@@ -1,39 +1,59 @@
 import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
 
-export async function PUT(request: Request) {
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!
+);
+
+export async function POST(request: Request) {
   try {
+    // Check if user is authenticated and is admin
     const session = await getServerSession(authOptions);
-    
-    if (!session?.user?.email) {
-      return new NextResponse('Unauthorized', { status: 401 });
+    if (!session?.user || !(session.user as any).isAdmin) {
+      return new NextResponse(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email: session.user.email },
-    });
+    const { orders } = await request.json();
 
-    if (!user?.isAdmin) {
-      return new NextResponse('Unauthorized', { status: 401 });
+    // Validate input
+    if (!Array.isArray(orders) || orders.length === 0) {
+      return new NextResponse(JSON.stringify({ error: 'Orders array is required' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
 
-    const { files } = await request.json();
-
-    // Update each document's order in a transaction
-    await prisma.$transaction(
-      files.map(({ id, order }: { id: string; order: number }) =>
-        prisma.documentation.update({
-          where: { id },
-          data: { order },
-        })
-      )
+    // Update orders in Supabase
+    const promises = orders.map(({ id, order }) =>
+      supabase
+        .from('docs')
+        .update({ order, updated_at: new Date().toISOString() })
+        .eq('id', id)
     );
+
+    const results = await Promise.all(promises);
+    const errors = results.filter(result => result.error);
+
+    if (errors.length > 0) {
+      console.error('Error updating doc orders:', errors);
+      return new NextResponse(JSON.stringify({ error: 'Failed to update doc orders' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
 
     return new NextResponse(null, { status: 204 });
   } catch (error) {
-    console.error('Error reordering documents:', error);
-    return new NextResponse('Internal Server Error', { status: 500 });
+    console.error('Error in reorder docs API:', error);
+    return new NextResponse(JSON.stringify({ error: 'Internal server error' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    });
   }
 } 

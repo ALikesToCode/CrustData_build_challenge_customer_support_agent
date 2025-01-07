@@ -8,7 +8,7 @@ load_dotenv()
 
 # Initialize Supabase client
 supabase_url = os.getenv("NEXT_PUBLIC_SUPABASE_URL")
-supabase_key = os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+supabase_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY")  # Use service role key for admin operations
 jwt_secret = os.getenv("SUPABASE_JWT_SECRET")
 
 async def setup_supabase():
@@ -46,29 +46,23 @@ async def setup_supabase():
             FOR EACH ROW
             EXECUTE FUNCTION public.update_updated_at_column();
 
-        -- Grant access to authenticated users
-        ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
-        DROP POLICY IF EXISTS "Users can view their own data." ON public.users;
-        CREATE POLICY "Users can view their own data." ON public.users FOR SELECT
-            USING (auth.uid()::text = id::text);
-        
-        DROP POLICY IF EXISTS "Users can update their own data." ON public.users;
-        CREATE POLICY "Users can update their own data." ON public.users FOR UPDATE
-            USING (auth.uid()::text = id::text);
+        -- Temporarily disable RLS for initial setup
+        ALTER TABLE public.users DISABLE ROW LEVEL SECURITY;
         """
 
         # Execute SQL using the Management API
         headers = {
             "apikey": supabase_key,
-            "Authorization": f"Bearer {jwt_secret}",
-            "Content-Type": "application/json"
+            "Authorization": f"Bearer {supabase_key}",
+            "Content-Type": "application/json",
+            "Prefer": "return=minimal"
         }
 
         async with httpx.AsyncClient() as client:
             response = await client.post(
-                f"{supabase_url}/rest/v1/",
+                f"{supabase_url}/rest/v1/rpc/exec",
                 headers=headers,
-                json={"query": create_table_sql}
+                json={"sql": create_table_sql}
             )
             
             if response.status_code in [200, 201]:
@@ -79,21 +73,42 @@ async def setup_supabase():
         # Create default admin user
         print("\nCreating default admin user...")
         try:
-            # First, create the auth user
-            auth_response = supabase.auth.admin.create_user({
-                "email": os.getenv("ADMIN_EMAIL"),
-                "password": os.getenv("ADMIN_PASSWORD"),
-                "email_confirm": True  # Auto-confirm email
-            })
-            print("✅ Admin auth user created")
-
-            # Then create the user profile
-            user_response = supabase.table('users').insert({
+            # Create the user profile
+            response = supabase.table('users').insert({
                 'email': os.getenv("ADMIN_EMAIL"),
                 'password': os.getenv("ADMIN_PASSWORD"),  # We'll hash this in the app
                 'is_admin': True
             }).execute()
             print("✅ Admin user profile created")
+
+            # Re-enable RLS and set up policies
+            enable_rls_sql = """
+            ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+
+            DROP POLICY IF EXISTS "Users can view their own data." ON public.users;
+            CREATE POLICY "Users can view their own data." ON public.users FOR SELECT
+                USING (auth.uid()::text = id::text OR is_admin = true);
+            
+            DROP POLICY IF EXISTS "Users can update their own data." ON public.users;
+            CREATE POLICY "Users can update their own data." ON public.users FOR UPDATE
+                USING (auth.uid()::text = id::text);
+
+            DROP POLICY IF EXISTS "Admins can do everything." ON public.users;
+            CREATE POLICY "Admins can do everything." ON public.users
+                USING (is_admin = true);
+            """
+
+            async with httpx.AsyncClient() as client:
+                response = await client.post(
+                    f"{supabase_url}/rest/v1/rpc/exec",
+                    headers=headers,
+                    json={"sql": enable_rls_sql}
+                )
+                
+                if response.status_code in [200, 201]:
+                    print("✅ RLS policies set up successfully")
+                else:
+                    print(f"⚠️ RLS setup response: {response.status_code} - {response.text}")
 
         except Exception as e:
             print(f"⚠️ Admin user creation error (might already exist): {str(e)}")
