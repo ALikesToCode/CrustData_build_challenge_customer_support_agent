@@ -22,10 +22,10 @@ async function getDocumentPath(id: string, page: string): Promise<string> {
 
 export async function GET(
   request: Request,
-  context: { params: RouteSegment }
+  { params }: { params: RouteSegment }
 ): Promise<Response> {
   try {
-    const { id, page } = context.params;
+    const { id, page } = params;
     const filePath = await getDocumentPath(id, page);
     
     const content = await fs.readFile(filePath, 'utf-8');
@@ -37,7 +37,7 @@ export async function GET(
       },
     });
   } catch (error) {
-    console.error('[Documentation] Failed to load page:', { id: context.params.id, page: context.params.page, error });
+    console.error('[Documentation] Failed to load page:', { id: params.id, page: params.page, error });
     
     const response: ErrorResponse = {
       error: 'Failed to load documentation page',
