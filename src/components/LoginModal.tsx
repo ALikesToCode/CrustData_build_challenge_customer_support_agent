@@ -62,7 +62,7 @@ export default function LoginModal({ isOpen, onClose, onSuccess }: LoginModalPro
       {/* Modal */}
       <div className="flex min-h-full items-center justify-center p-4">
         <div 
-          className="relative w-full max-w-md transform overflow-hidden rounded-2xl bg-background-primary p-6 text-left shadow-xl transition-all"
+          className="relative w-full max-w-md transform overflow-hidden rounded-2xl bg-white dark:bg-slate-900 p-6 text-left shadow-xl transition-all"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Close button */}

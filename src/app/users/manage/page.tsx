@@ -179,7 +179,7 @@ export default function ManageUsersPage() {
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar />
-      <div className="flex-1 bg-background-primary pt-24 pb-12 px-4 sm:px-6 lg:px-8">
+      <div className="flex-1 bg-white dark:bg-slate-900 pt-24 pb-12 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto">
           <div className="px-4 sm:px-6 lg:px-8">
             <div className="sm:flex sm:items-center">
@@ -222,7 +222,7 @@ export default function ManageUsersPage() {
                 <div className="inline-block min-w-full py-2 align-middle">
                   <div className="overflow-hidden shadow ring-1 ring-black ring-opacity-5 rounded-lg">
                     <table className="min-w-full divide-y divide-border">
-                      <thead className="bg-background-secondary">
+                      <thead className="bg-slate-50 dark:bg-slate-800">
                         <tr>
                           <th scope="col" className="py-4 pl-6 pr-3 text-left text-sm font-semibold text-text-primary">
                             Email
