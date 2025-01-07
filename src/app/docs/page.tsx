@@ -11,7 +11,6 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import Navbar from '@/components/Navbar';
-import type { ReactNode } from 'react';
 import type { Components } from 'react-markdown';
 
 interface Doc {
