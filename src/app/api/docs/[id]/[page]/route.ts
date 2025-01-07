@@ -15,17 +15,9 @@ async function getDocumentPath(id: string, page: string): Promise<string> {
   return path.join(DOCS_BASE_PATH, id, `${page}.md`);
 }
 
-type RouteContext = {
-  params: {
-    id: string;
-    page: string;
-  };
-  searchParams: { [key: string]: string | string[] | undefined };
-};
-
 export async function GET(
   request: NextRequest,
-  { params }: RouteContext
+  { params }: { params: Record<string, string> }
 ) {
   const { id, page } = params;
   
@@ -57,7 +49,7 @@ export async function GET(
 
 export async function PUT(
   request: NextRequest,
-  { params }: RouteContext
+  { params }: { params: Record<string, string> }
 ) {
   const { id, page } = params;
   
