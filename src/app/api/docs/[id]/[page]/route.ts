@@ -4,9 +4,14 @@ import path from 'path';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 
+type RouteSegment = {
+  id: string;
+  page: string;
+};
+
 export async function GET(
   _request: Request,
-  { params }: { params: Record<string, string> }
+  { params }: { params: RouteSegment }
 ): Promise<Response> {
   try {
     const { id, page } = params;
@@ -26,7 +31,7 @@ export async function GET(
 
 export async function PUT(
   request: Request,
-  { params }: { params: Record<string, string> }
+  { params }: { params: RouteSegment }
 ): Promise<Response> {
   try {
     const session = await getServerSession(authOptions);
