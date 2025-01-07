@@ -8,10 +8,10 @@ import { authOptions } from '@/lib/auth';
 
 export async function GET(
   request: Request,
-  { params }: { params: { id: string } }
-) {
+  context: { params: { id: string } }
+): Promise<Response> {
   try {
-    const { id } = params;
+    const { id } = context.params;
     const dirPath = path.join(process.cwd(), 'docs', id);
     
     // Check if directory exists
@@ -50,8 +50,8 @@ export async function GET(
 
 export async function DELETE(
   request: Request,
-  { params }: { params: { id: string } }
-) {
+  context: { params: { id: string } }
+): Promise<Response> {
   try {
     const session = await getServerSession(authOptions);
     
@@ -63,7 +63,7 @@ export async function DELETE(
       );
     }
 
-    const { id } = params;
+    const { id } = context.params;
     const dirPath = path.join(process.cwd(), 'docs', id);
 
     // Check if directory exists
