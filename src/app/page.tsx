@@ -1,170 +1,182 @@
 'use client';
 
-import { useState } from 'react';
-import { signIn } from 'next-auth/react';
+import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import rehypeRaw from 'rehype-raw';
-import rehypeSanitize from 'rehype-sanitize';
+import Navbar from '@/components/Navbar';
+import LoginModal from '@/components/LoginModal';
+import { useState } from 'react';
+import { ChatBubbleLeftIcon, ChartBarIcon, UsersIcon } from '@heroicons/react/24/outline';
+
+// Move to environment variables
+const ALLOW_SIGNUP = process.env.NEXT_PUBLIC_ALLOW_SIGNUP === 'true';
 
 export default function HomePage() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
   const { user } = useAuth();
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setIsLoading(true);
-
-    try {
-      const result = await signIn('credentials', {
-        email,
-        password,
-        redirect: false,
-      });
-
-      if (result?.error) {
-        if (result.error === 'Missing credentials') {
-          setError('Please enter your email and password');
-        } else if (result.error.includes('not found')) {
-          setError('No user found with this email');
-        } else if (result.error.includes('Invalid password')) {
-          setError('Invalid password');
-        } else {
-          setError('An error occurred during login');
-        }
-      }
-    } catch (err) {
-      console.error('Login error:', err);
-      setError('An error occurred during login');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const welcomeContent = `
-# Welcome to CrustData API Assistant
-
-Your AI-powered companion for API documentation and support.
-
-## Features
-
-- **Interactive Chat**: Get instant answers to your API questions
-- **Smart Documentation**: Access and search through comprehensive API docs
-- **Real-time Support**: Connect with our AI assistant for help
-
-## Getting Started
-
-1. Sign in with your credentials
-2. Access the full documentation
-3. Start chatting with our AI assistant
-
-Need help? Our AI is here to assist you 24/7.
-`;
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
 
   return (
-    <div className="min-h-screen flex">
-      {/* Left side - Authentication */}
-      <div className="w-1/2 bg-white dark:bg-slate-900 p-8 flex items-center justify-center border-r border-slate-200 dark:border-slate-700">
-        <div className="w-full max-w-md space-y-8">
-          <div>
-            <div className="w-16 h-16 bg-gradient-to-br from-primary-500 to-primary-600 rounded-2xl flex items-center justify-center shadow-lg mx-auto">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="white" className="w-10 h-10">
-                <path fillRule="evenodd" d="M12 2.25c-2.429 0-4.817.178-7.152.521C2.87 3.061 1.5 4.795 1.5 6.741v6.018c0 1.946 1.37 3.68 3.348 3.97 2.335.343 4.723.521 7.152.521 2.429 0 4.817-.178 7.152-.521 1.978-.29 3.348-2.024 3.348-3.97V6.741c0-1.946-1.37-3.68-3.348-3.97A47.194 47.194 0 0 0 12 2.25ZM8.25 8.625a1.125 1.125 0 1 0 0 2.25 1.125 1.125 0 0 0 0-2.25Zm2.625 1.125a1.125 1.125 0 1 1 2.25 0 1.125 1.125 0 0 1-2.25 0Zm4.875-1.125a1.125 1.125 0 1 0 0 2.25 1.125 1.125 0 0 0 0-2.25Z" clipRule="evenodd" />
-              </svg>
+    <div className="min-h-screen bg-gradient-to-b from-primary-50 via-slate-100 to-white dark:from-slate-950 dark:via-slate-900 dark:to-slate-800">
+      <Navbar />
+      <main className="relative isolate">
+        {/* Background gradient */}
+        <div 
+          aria-hidden="true" 
+          className="absolute inset-x-0 -top-40 -z-10 transform-gpu overflow-hidden blur-3xl sm:-top-80"
+        >
+          <div className="relative left-[calc(50%-11rem)] aspect-[1155/678] w-[36.125rem] -translate-x-1/2 rotate-[30deg] bg-gradient-to-tr from-primary-400 to-primary-600 opacity-20 sm:left-[calc(50%-30rem)] sm:w-[72.1875rem]" />
+        </div>
+
+        {/* Hero section */}
+        <section className="px-6 pt-24 sm:pt-32 lg:pt-40">
+          <div className="mx-auto max-w-2xl text-center">
+            <h1 className="text-4xl font-bold tracking-tight sm:text-6xl text-slate-900 dark:text-white">
+              CrustData AI Assistant
+            </h1>
+            <p className="mt-6 text-lg leading-8 text-slate-600 dark:text-slate-300">
+              Your intelligent companion for data analysis and insights. Powered by advanced AI to help you understand and work with your data more effectively.
+            </p>
+            <div className="mt-10 flex items-center justify-center gap-x-6">
+              <Link
+                href="/chat"
+                className="rounded-xl bg-gradient-to-r from-primary-600 to-primary-700 px-6 py-3 text-sm font-semibold text-white shadow-lg hover:from-primary-700 hover:to-primary-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 transition-all duration-200 hover:shadow-xl hover:-translate-y-0.5"
+              >
+                Start Chatting
+              </Link>
+              <Link
+                href="/docs"
+                className="group text-sm font-semibold leading-6 text-slate-700 dark:text-slate-300 hover:text-primary-600 dark:hover:text-primary-400 flex items-center gap-1 transition-colors"
+              >
+                Read Documentation <span className="inline-block transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
+              </Link>
             </div>
-            <h2 className="mt-6 text-center text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Welcome back
-            </h2>
-            <p className="mt-2 text-center text-sm text-slate-600 dark:text-slate-400">
-              Sign in to access the full documentation and AI assistant
+          </div>
+        </section>
+
+        {/* Features section */}
+        <section className="mx-auto mt-32 max-w-7xl px-6 sm:mt-40">
+          <div className="mx-auto max-w-2xl text-center">
+            <h2 className="text-base font-semibold leading-7 text-primary-600 dark:text-primary-400">Powerful Features</h2>
+            <p className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
+              Everything you need for data analysis
             </p>
           </div>
-
-          <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-            {error && (
-              <div className="rounded-lg bg-red-50 dark:bg-red-900/50 p-4">
-                <div className="flex">
-                  <div className="flex-shrink-0">
-                    <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
-                      <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-                    </svg>
-                  </div>
-                  <div className="ml-3">
-                    <h3 className="text-sm font-medium text-red-800 dark:text-red-200">
-                      {error}
-                    </h3>
-                  </div>
+          <div className="mx-auto mt-16 max-w-2xl sm:mt-20 lg:mt-24 lg:max-w-none">
+            <dl className="grid max-w-xl grid-cols-1 gap-x-8 gap-y-16 lg:max-w-none lg:grid-cols-3">
+              {features.map((feature) => (
+                <div 
+                  key={feature.name} 
+                  className="flex flex-col bg-white dark:bg-slate-800 rounded-2xl p-6 backdrop-blur-sm border border-slate-200 dark:border-slate-700 shadow-xl transition-all duration-200 hover:scale-105 hover:shadow-2xl hover:border-primary-500/20 dark:hover:border-primary-400/20"
+                >
+                  <dt className="flex items-center gap-x-3 text-lg font-semibold leading-7 text-slate-900 dark:text-white">
+                    <feature.Icon className="h-6 w-6 flex-none text-primary-600 dark:text-primary-400" aria-hidden="true" />
+                    {feature.name}
+                  </dt>
+                  <dd className="mt-4 flex flex-auto flex-col text-base leading-7 text-slate-600 dark:text-slate-300">
+                    <p className="flex-auto">{feature.description}</p>
+                  </dd>
                 </div>
-              </div>
-            )}
+              ))}
+            </dl>
+          </div>
+        </section>
 
-            <div className="space-y-4">
-              <div>
-                <label htmlFor="email" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                  Email address
-                </label>
-                <input
-                  id="email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className="mt-1 block w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-4 py-2.5 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-sm transition-colors"
-                  placeholder="you@example.com"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="password" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                  Password
-                </label>
-                <input
-                  id="password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  className="mt-1 block w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-4 py-2.5 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-sm transition-colors"
-                  placeholder="••••••••"
-                />
+        {/* CTA section */}
+        <section className="mx-auto mt-32 max-w-7xl px-6 sm:mt-40 mb-24">
+          <div className="relative isolate overflow-hidden">
+            {/* Background gradient */}
+            <div className="absolute inset-0 bg-gradient-to-r from-primary-600 to-primary-700 rounded-3xl" />
+            <div className="absolute inset-0 bg-grid-white/10 mask-gradient" />
+            
+            {/* Content */}
+            <div className="relative px-6 py-24 sm:px-24 sm:py-32">
+              <div className="mx-auto max-w-2xl text-center">
+                <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+                  Ready to transform your data experience?
+                </h2>
+                <p className="mx-auto mt-6 max-w-xl text-lg leading-8 text-slate-100">
+                  Join us today and experience the power of AI-driven data analysis. Get started in minutes with our intuitive platform.
+                </p>
+                <div className="mt-10 flex items-center justify-center gap-x-6">
+                  {user ? (
+                    <Link
+                      href="/chat"
+                      className="rounded-xl bg-white px-8 py-4 text-base font-semibold text-primary-700 shadow-lg hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-all duration-200 hover:shadow-xl hover:-translate-y-0.5"
+                    >
+                      Start Using AI Assistant
+                    </Link>
+                  ) : (
+                    <button
+                      onClick={() => setIsLoginModalOpen(true)}
+                      className="rounded-xl bg-white px-8 py-4 text-base font-semibold text-primary-700 shadow-lg hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-all duration-200 hover:shadow-xl hover:-translate-y-0.5"
+                    >
+                      Get Started Now
+                    </button>
+                  )}
+                  <Link
+                    href="/docs"
+                    className="text-base font-semibold text-slate-100 hover:text-white transition-colors flex items-center gap-2"
+                  >
+                    Learn more <span aria-hidden="true">→</span>
+                  </Link>
+                </div>
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full rounded-lg bg-gradient-to-r from-primary-500 to-primary-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:from-primary-600 hover:to-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
-            >
-              {isLoading ? (
-                <span className="flex items-center justify-center">
-                  <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                  </svg>
-                  Processing...
-                </span>
-              ) : 'Sign in'}
-            </button>
-          </form>
-        </div>
-      </div>
+            {/* Decorative elements */}
+            <div className="absolute -top-24 right-0 -z-10 transform-gpu blur-3xl" aria-hidden="true">
+              <div className="aspect-[1404/767] w-[87.75rem] bg-gradient-to-r from-primary-500 to-primary-400 opacity-25" />
+            </div>
+            <div className="absolute -bottom-24 left-0 -z-10 transform-gpu blur-3xl" aria-hidden="true">
+              <div className="aspect-[1155/678] w-[72.1875rem] bg-gradient-to-l from-primary-500 to-primary-400 opacity-25" />
+            </div>
+          </div>
+        </section>
 
-      {/* Right side - Documentation Preview */}
-      <div className="w-1/2 bg-slate-50 dark:bg-slate-800 p-8 overflow-y-auto">
-        <div className="prose dark:prose-invert max-w-none">
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            rehypePlugins={[rehypeRaw, rehypeSanitize]}
-          >
-            {welcomeContent}
-          </ReactMarkdown>
-        </div>
-      </div>
+        {/* Footer */}
+        <footer className="bg-white dark:bg-slate-800/90 backdrop-blur-sm border-t border-slate-200 dark:border-slate-700">
+          <div className="mx-auto max-w-7xl px-6 py-12 md:flex md:items-center md:justify-between">
+            <div className="flex justify-center space-x-6 md:order-2">
+              <a href="#" className="text-slate-600 dark:text-slate-400 hover:text-primary-600 dark:hover:text-primary-400">
+                Terms
+              </a>
+              <a href="#" className="text-slate-600 dark:text-slate-400 hover:text-primary-600 dark:hover:text-primary-400">
+                Privacy
+              </a>
+              <a href="#" className="text-slate-600 dark:text-slate-400 hover:text-primary-600 dark:hover:text-primary-400">
+                Contact
+              </a>
+            </div>
+            <div className="mt-8 md:order-1 md:mt-0">
+              <p className="text-center text-sm text-slate-600 dark:text-slate-400">
+                &copy; {new Date().getFullYear()} CrustData. All rights reserved.
+              </p>
+            </div>
+          </div>
+        </footer>
+      </main>
+
+      <LoginModal 
+        isOpen={isLoginModalOpen}
+        onClose={() => setIsLoginModalOpen(false)}
+      />
     </div>
   );
 }
+
+const features = [
+  {
+    name: 'Natural Language Processing',
+    description: 'Interact with your data using natural language queries. Our AI understands your questions and provides clear, actionable insights.',
+    Icon: ChatBubbleLeftIcon,
+  },
+  {
+    name: 'Advanced Analytics',
+    description: 'Get deep insights into your data with advanced analytics capabilities. Visualize trends, patterns, and correlations effortlessly.',
+    Icon: ChartBarIcon,
+  },
+  {
+    name: 'Real-time Collaboration',
+    description: 'Work together with your team in real-time. Share insights, collaborate on analysis, and make data-driven decisions together.',
+    Icon: UsersIcon,
+  },
+];

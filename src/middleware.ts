@@ -9,7 +9,8 @@ export default async function middleware(request: NextRequestWithAuth) {
   // Define protected routes that require authentication
   const isProtectedRoute = path.startsWith('/dashboard') || 
                           path.startsWith('/admin') || 
-                          path.startsWith('/profile')
+                          path.startsWith('/profile') ||
+                          path.startsWith('/docs/manage')  // Only protect the docs management page
   
   const isAuthPage = path.startsWith('/login')
 
@@ -36,6 +37,7 @@ export const config = {
     '/dashboard/:path*',
     '/admin/:path*',
     '/profile/:path*',
+    '/docs/manage/:path*',  // Add docs management to protected routes
     '/login'
   ],
 } 

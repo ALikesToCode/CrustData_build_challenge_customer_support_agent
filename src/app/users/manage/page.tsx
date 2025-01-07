@@ -288,12 +288,15 @@ export default function ManageUsersPage() {
       {/* Create User Modal */}
       {isCreateModalOpen && (
         <div className="fixed inset-0 z-50 overflow-y-auto">
+          {/* Backdrop */}
+          <div className="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm" onClick={() => !isCreatingUser && setIsCreateModalOpen(false)} />
+          
           <div className="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
-            <div className="relative transform overflow-hidden rounded-lg bg-background-primary px-6 pb-6 pt-5 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-lg sm:p-8">
+            <div className="relative transform overflow-hidden rounded-lg bg-white dark:bg-slate-900 px-6 pb-6 pt-5 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-lg sm:p-8">
               <div className="absolute right-0 top-0 hidden pr-4 pt-4 sm:block">
                 <button
                   type="button"
-                  className="rounded-md text-text-secondary hover:text-text-primary focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  className="rounded-md text-slate-400 hover:text-slate-500 dark:text-slate-500 dark:hover:text-slate-400 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   onClick={() => !isCreatingUser && setIsCreateModalOpen(false)}
                   disabled={isCreatingUser}
                 >
@@ -305,12 +308,12 @@ export default function ManageUsersPage() {
               </div>
               <div className="sm:flex sm:items-start">
                 <div className="mt-3 text-center sm:mt-0 sm:text-left w-full">
-                  <h3 className="text-lg font-semibold leading-6 text-text-primary">
+                  <h3 className="text-lg font-semibold leading-6 text-slate-900 dark:text-white">
                     Create new user
                   </h3>
                   <form onSubmit={handleCreateUser} className="mt-6 space-y-6">
                     <div>
-                      <label htmlFor="email" className="block text-sm font-medium text-text-primary">
+                      <label htmlFor="email" className="block text-sm font-medium text-slate-900 dark:text-white">
                         Email address
                       </label>
                       <input
@@ -319,13 +322,13 @@ export default function ManageUsersPage() {
                         id="email"
                         value={createUserData.email}
                         onChange={(e) => setCreateUserData({ ...createUserData, email: e.target.value })}
-                        className="mt-2 block w-full rounded-md border-border bg-background-secondary px-4 py-2.5 text-text-primary shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                        className="mt-2 block w-full rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-4 py-2.5 text-slate-900 dark:text-white shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         required
                         disabled={isCreatingUser}
                       />
                     </div>
                     <div>
-                      <label htmlFor="password" className="block text-sm font-medium text-text-primary">
+                      <label htmlFor="password" className="block text-sm font-medium text-slate-900 dark:text-white">
                         Password
                       </label>
                       <input
@@ -334,7 +337,7 @@ export default function ManageUsersPage() {
                         id="password"
                         value={createUserData.password}
                         onChange={(e) => setCreateUserData({ ...createUserData, password: e.target.value })}
-                        className="mt-2 block w-full rounded-md border-border bg-background-secondary px-4 py-2.5 text-text-primary shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                        className="mt-2 block w-full rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-4 py-2.5 text-slate-900 dark:text-white shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         required
                         disabled={isCreatingUser}
                       />
@@ -347,12 +350,12 @@ export default function ManageUsersPage() {
                           type="checkbox"
                           checked={createUserData.is_admin}
                           onChange={(e) => setCreateUserData({ ...createUserData, is_admin: e.target.checked })}
-                          className="h-4 w-4 rounded border-border text-primary-600 focus:ring-primary-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                          className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-primary-600 focus:ring-primary-600 disabled:opacity-50 disabled:cursor-not-allowed"
                           disabled={isCreatingUser}
                         />
                       </div>
                       <div className="ml-3 text-sm leading-6">
-                        <label htmlFor="is_admin" className="font-medium text-text-primary">
+                        <label htmlFor="is_admin" className="font-medium text-slate-900 dark:text-white">
                           Admin user
                         </label>
                       </div>
@@ -377,7 +380,7 @@ export default function ManageUsersPage() {
                       </button>
                       <button
                         type="button"
-                        className="mt-3 inline-flex w-full justify-center rounded-md bg-background-secondary px-4 py-2.5 text-sm font-semibold text-text-primary shadow-sm ring-1 ring-inset ring-border hover:bg-background-hover sm:mt-0 sm:w-auto disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                        className="mt-3 inline-flex w-full justify-center rounded-md bg-white dark:bg-slate-800 px-4 py-2.5 text-sm font-semibold text-slate-900 dark:text-white shadow-sm ring-1 ring-inset ring-slate-300 dark:ring-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 sm:mt-0 sm:w-auto disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         onClick={() => !isCreatingUser && setIsCreateModalOpen(false)}
                         disabled={isCreatingUser}
                       >
