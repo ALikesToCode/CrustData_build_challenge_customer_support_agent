@@ -4,20 +4,12 @@ import path from 'path';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 
-type Props = {
-  params: {
-    id: string;
-    page: string;
-  };
-  searchParams: { [key: string]: string | string[] | undefined };
-};
-
 export async function GET(
-  request: Request | NextRequest,
-  props: Props
+  _request: Request,
+  { params }: { params: Record<string, string> }
 ): Promise<Response> {
   try {
-    const { id, page } = props.params;
+    const { id, page } = params;
     const filePath = path.join(process.cwd(), 'docs', id, `${page}.md`);
     const content = await fs.readFile(filePath, 'utf-8');
     return new NextResponse(content, {
@@ -33,8 +25,8 @@ export async function GET(
 }
 
 export async function PUT(
-  request: Request | NextRequest,
-  props: Props
+  request: Request,
+  { params }: { params: Record<string, string> }
 ): Promise<Response> {
   try {
     const session = await getServerSession(authOptions);
@@ -46,7 +38,7 @@ export async function PUT(
       );
     }
 
-    const { id, page } = props.params;
+    const { id, page } = params;
     const content = await request.text();
     const filePath = path.join(process.cwd(), 'docs', id, `${page}.md`);
     
