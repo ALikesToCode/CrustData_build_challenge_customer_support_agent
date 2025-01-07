@@ -21,7 +21,7 @@ import redis
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.orm import sessionmaker
 from uuid import UUID
 
 # Load environment variables

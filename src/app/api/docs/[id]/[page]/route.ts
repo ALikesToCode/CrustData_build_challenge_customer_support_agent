@@ -17,10 +17,11 @@ async function getDocumentPath(id: string, page: string): Promise<string> {
 
 export async function GET(
   request: Request,
-  { params }: { params: Promise<{ id: string; page: string }> }
+  { params }: { params: { id: string; page: string } }
 ) {
+  const { id, page } = params;
+  
   try {
-    const { id, page } = await params;
     const filePath = await getDocumentPath(id, page);
     const content = await fs.readFile(filePath, 'utf-8');
 
@@ -31,7 +32,11 @@ export async function GET(
       },
     });
   } catch (error) {
-    console.error('[Documentation] Failed to load page:', { id, page, error });
+    console.error('[Documentation] Failed to load page:', { 
+      id, 
+      page, 
+      error 
+    });
 
     const response: ErrorResponse = {
       error: 'Failed to load documentation page',
@@ -44,10 +49,11 @@ export async function GET(
 
 export async function PUT(
   request: Request,
-  { params }: { params: Promise<{ id: string; page: string }> }
+  { params }: { params: { id: string; page: string } }
 ) {
+  const { id, page } = params;
+  
   try {
-    const { id, page } = await params;
     const session = await getServerSession(authOptions);
 
     // @ts-expect-error - is_admin is added by our auth configuration
@@ -83,7 +89,11 @@ export async function PUT(
       message: 'Documentation updated successfully',
     });
   } catch (error) {
-    console.error('[Documentation] Failed to save page:', { id, page, error });
+    console.error('[Documentation] Failed to save page:', { 
+      id, 
+      page, 
+      error 
+    });
 
     const response: ErrorResponse = {
       error: 'Failed to save documentation page',
