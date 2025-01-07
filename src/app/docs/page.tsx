@@ -80,8 +80,8 @@ export default function DocsPage() {
         }
 
         const data = await response.json();
-        // Sort docs by order
-        const sortedDocs = data.sort((a: Doc, b: Doc) => a.order - b.order);
+        // Access the sections array from the response and sort it
+        const sortedDocs = data.sections.sort((a: Doc, b: Doc) => a.order - b.order);
         setDocs(sortedDocs);
         
         // Select the first doc by default

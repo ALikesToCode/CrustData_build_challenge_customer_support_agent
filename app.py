@@ -21,9 +21,27 @@ import redis
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import sessionmaker, Session
+from uuid import UUID
 
 load_dotenv()
+
+# Load Gemini API key
+GOOGLE_API_KEY = os.getenv("GEMINI_API_KEY")
+print(f"Loaded API key from environment: {'[MASKED]' + GOOGLE_API_KEY[-4:] if GOOGLE_API_KEY else 'None'}")
+
+if not GOOGLE_API_KEY:
+    raise ValueError("GEMINI_API_KEY environment variable is not set")
+
+# Configure Gemini
+try:
+    genai.configure(api_key=GOOGLE_API_KEY)
+    print("Configured Gemini with API key")
+    model = genai.GenerativeModel("gemini-1.5-pro")
+    print("Created Gemini model instance")
+except Exception as e:
+    print(f"Error initializing Gemini: {str(e)}")
+    raise
 
 # Initialize Redis client
 redis_client = redis.Redis(
@@ -34,8 +52,8 @@ redis_client = redis.Redis(
 )
 
 # Initialize Supabase client (but don't expose it directly)
-supabase_url = os.getenv("SUPABASE_URL")
-supabase_key = os.getenv("SUPABASE_ANON_KEY")  # Use the anon key for database operations
+supabase_url = os.getenv("NEXT_PUBLIC_SUPABASE_URL")
+supabase_key = os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY")  # Use the anon key for database operations
 supabase: Client = create_client(supabase_url, supabase_key)
 
 # Initialize SQLAlchemy engine and session
@@ -213,17 +231,6 @@ async def login(user: UserBase):
         print(f"Login error: {str(e)}")  # Add logging
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
-# Configure Gemini with new SDK
-GOOGLE_API_KEY = os.getenv("NEXT_PUBLIC_GEMINI_API_KEY")
-if not GOOGLE_API_KEY:
-    raise ValueError("GOOGLE_API_KEY environment variable is not set")
-
-try:
-    genai.configure(api_key=GOOGLE_API_KEY)
-    model = genai.GenerativeModel("gemini-1.5-flash")
-except Exception as e:
-    raise RuntimeError(f"Failed to initialize Gemini model: {str(e)}")
-
 # API function declarations
 api_functions = {
     "function_declarations": [
@@ -269,10 +276,12 @@ class ConversationState:
         self.lock = asyncio.Lock()
     
     async def get_history(self, conversation_id: str) -> List[Dict]:
+        """Get conversation history for a given ID."""
         async with self.lock:
             return self.conversations.get(conversation_id, [])
     
     async def add_message(self, conversation_id: str, role: str, content: str):
+        """Add a message to the conversation history."""
         async with self.lock:
             if conversation_id not in self.conversations:
                 self.conversations[conversation_id] = []
@@ -281,6 +290,20 @@ class ConversationState:
                 "content": content,
                 "timestamp": datetime.now().isoformat()
             })
+    
+    async def get_formatted_history(self, conversation_id: str, max_messages: int = 10) -> str:
+        """Get formatted conversation history for the AI context."""
+        messages = await self.get_history(conversation_id)
+        if not messages:
+            return ""
+        
+        # Get the last N messages
+        recent_messages = messages[-max_messages:]
+        formatted_history = "\nPrevious conversation:\n"
+        for msg in recent_messages:
+            role = "User" if msg["role"] == "user" else "Assistant"
+            formatted_history += f"{role}: {msg['content']}\n"
+        return formatted_history
 
 # Initialize conversation state
 conversation_state = ConversationState()
@@ -606,23 +629,87 @@ async def shutdown_event():
         app.state.docs_observer.stop()
         app.state.docs_observer.join()
 
-async def generate_chat_response(prompt: str):
-    response = model.generate_content(prompt, stream=True)
-    for chunk in response:
-        if chunk.text:
-            yield f"data: {json.dumps({'text': chunk.text})}\n\n"
+async def generate_chat_response(prompt: str, conversation_id: str):
+    try:
+        response = model.generate_content(
+            prompt,
+            stream=True,
+            generation_config={
+                "temperature": 0.7,
+                "top_p": 0.8,
+                "top_k": 40,
+            }
+        )
+        
+        full_response = ""
+        for chunk in response:
+            if chunk.text:
+                full_response += chunk.text
+                yield f"data: {json.dumps({'text': chunk.text})}\n\n"
+        
+        # Save assistant's response
+        assistant_message = MessageCreate(
+            chat_id=UUID(conversation_id),
+            role="assistant",
+            content=full_response
+        )
+        await create_message_db(assistant_message)
+            
+    except Exception as e:
+        error_message = f"Error generating response: {str(e)}"
+        print(error_message)
+        yield f"data: {json.dumps({'error': error_message})}\n\n"
+
+async def generate_chat_title(message: str) -> str:
+    """Generate a chat title based on the first message."""
+    try:
+        # Use Gemini to generate a concise title
+        prompt = f"""Generate a very concise title (4-6 words) for a chat that starts with this message: "{message}"
+        The title should capture the main topic or question.
+        Response should be ONLY the title, nothing else."""
+        
+        response = model.generate_content(
+            prompt,
+            generation_config={
+                "temperature": 0.3,
+                "top_p": 0.8,
+                "top_k": 40,
+                "max_output_tokens": 30,
+            }
+        )
+        
+        title = response.text.strip().strip('"').strip()
+        # Limit title length and remove any newlines
+        title = title.replace('\n', ' ')[:50]
+        return title if title else "New Conversation"
+    except Exception as e:
+        print(f"Error generating title: {str(e)}")
+        return "New Conversation"
 
 @app.post("/api/chat")
 async def chat(request: ChatRequest):
     try:
-        # Use the API key from environment if not provided in request
-        api_key = request.api_key or GOOGLE_API_KEY
+        # Create a new chat if conversation_id is not provided
+        if not request.conversation_id:
+            # Generate title from the first message
+            title = await generate_chat_title(request.message)
+            chat = await create_chat_db(ChatCreate(title=title))
+            conversation_id = str(chat["id"])
+        else:
+            conversation_id = request.conversation_id
+            chat = await get_chat_by_id(conversation_id)
+            if not chat:
+                raise HTTPException(status_code=404, detail="Chat not found")
         
-        # Configure Gemini with the API key
-        genai.configure(api_key=api_key)
-        model = genai.GenerativeModel("gemini-1.5-flash")
+        # Save user message
+        user_message = MessageCreate(
+            chat_id=UUID(conversation_id),
+            role="user",
+            content=request.message
+        )
+        await create_message_db(user_message)
         
-        # Create the prompt with context
+        # Generate AI response
         prompt = f"""You are a helpful customer support agent for Crustdata's APIs. 
         Your job is to help the user with their API questions and provide them with the best possible solutions.
         You can make API requests to help answer questions or demonstrate functionality.
@@ -631,19 +718,10 @@ async def chat(request: ChatRequest):
         Context:
         {api_docs_cache}
         
-        User message: {request.message}
-        
-        Guidelines for API Examples:
-        1. Ensure completeness and correctness
-        2. Include full curl commands or JSON payloads
-        3. Use proper code block formatting (```json or ```bash)
-        4. Test all API calls before providing them
-        5. Fix any issues found during testing
-        6. Include error handling examples
-        7. Provide clear explanations for each API call"""
+        User message: {request.message}"""
 
         return StreamingResponse(
-            generate_chat_response(prompt),
+            generate_chat_response(prompt, conversation_id),
             media_type='text/event-stream',
             headers={
                 'Cache-Control': 'no-cache',
@@ -652,7 +730,24 @@ async def chat(request: ChatRequest):
             }
         )
     except Exception as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
+        print(f"Chat endpoint error: {str(e)}")
+        return JSONResponse(
+            {"error": str(e)},
+            status_code=500
+        )
+
+# Add endpoint to get conversation history
+@app.get("/api/chat/history/{conversation_id}")
+async def get_chat_history(conversation_id: str):
+    try:
+        history = await conversation_state.get_history(conversation_id)
+        return JSONResponse({"history": history})
+    except Exception as e:
+        print(f"Error getting chat history: {str(e)}")
+        return JSONResponse(
+            {"error": "Failed to retrieve chat history"},
+            status_code=500
+        )
 
 @app.get("/api/docs", response_class=HTMLResponse)
 async def get_docs():
@@ -886,6 +981,137 @@ async def increment_rate_limit(request: Request):
         raise
     except Exception as e:
         print(f"Error in increment_rate_limit: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+# Add these models after the existing ones
+class Chat(BaseModel):
+    id: UUID
+    title: str
+    user_id: Optional[UUID] = None
+    created_at: datetime
+    updated_at: datetime
+
+class ChatCreate(BaseModel):
+    title: str = "New Conversation"
+
+class ChatUpdate(BaseModel):
+    title: str
+
+class MessageCreate(BaseModel):
+    chat_id: UUID
+    role: str
+    content: str
+
+# Add these functions before the chat endpoints
+async def create_chat_db(chat: ChatCreate) -> dict:
+    try:
+        response = supabase.table('chats').insert({
+            'title': chat.title,
+            'user_id': None  # We'll add user support later
+        }).execute()
+        return response.data[0] if response.data else None
+    except Exception as e:
+        print(f"Error creating chat: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to create chat: {str(e)}")
+
+async def get_chat_by_id(chat_id: str) -> Optional[dict]:
+    try:
+        response = supabase.table('chats').select('*').eq('id', chat_id).single().execute()
+        return response.data if response.data else None
+    except Exception as e:
+        print(f"Error getting chat: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to get chat: {str(e)}")
+
+async def create_message_db(message: MessageCreate) -> dict:
+    try:
+        response = supabase.table('messages').insert({
+            'chat_id': str(message.chat_id),
+            'role': message.role,
+            'content': message.content
+        }).execute()
+        return response.data[0] if response.data else None
+    except Exception as e:
+        print(f"Error creating message: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to create message: {str(e)}")
+
+async def get_user_chats(db, user_id: Optional[UUID] = None, limit: int = 50) -> List[dict]:
+    query = """
+        SELECT id, title, user_id, created_at, updated_at
+        FROM chats
+        WHERE user_id IS NULL OR user_id = :user_id
+        ORDER BY updated_at DESC
+        LIMIT :limit
+    """
+    result = db.execute(query, {"user_id": user_id, "limit": limit})
+    return [dict(row) for row in result.fetchall()]
+
+# Chat management endpoints
+@app.post("/api/chats")
+async def create_chat_endpoint(chat: ChatCreate):
+    try:
+        # If no title is provided, generate one
+        if not chat.title or chat.title == "New Conversation":
+            title = await generate_chat_title("Start of a new conversation")
+            chat.title = title
+
+        response = supabase.table('chats').insert({
+            'title': chat.title,
+        }).execute()
+        return {"chat": response.data[0]}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/chats")
+async def get_chats():
+    try:
+        response = supabase.table('chats').select('*').order('created_at', desc=True).execute()
+        return {"chats": response.data}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/chat/{chat_id}")
+async def get_chat_endpoint(chat_id: str):
+    try:
+        chat_response = supabase.table('chats').select('*').eq('id', chat_id).single().execute()
+        messages_response = supabase.table('messages').select('*').eq('chat_id', chat_id).order('created_at').execute()
+        
+        if not chat_response.data:
+            raise HTTPException(status_code=404, detail="Chat not found")
+            
+        return {
+            "chat": chat_response.data,
+            "messages": messages_response.data
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.put("/api/chat/{chat_id}")
+async def update_chat_endpoint(chat_id: str, chat: ChatCreate):
+    try:
+        response = supabase.table('chats').update({
+            'title': chat.title,
+            'updated_at': datetime.utcnow().isoformat()
+        }).eq('id', chat_id).execute()
+        
+        if not response.data:
+            raise HTTPException(status_code=404, detail="Chat not found")
+            
+        return {"chat": response.data[0]}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.delete("/api/chat/{chat_id}")
+async def delete_chat_endpoint(chat_id: str):
+    try:
+        # Delete messages first due to foreign key constraint
+        supabase.table('messages').delete().eq('chat_id', chat_id).execute()
+        response = supabase.table('chats').delete().eq('id', chat_id).execute()
+        
+        if not response.data:
+            raise HTTPException(status_code=404, detail="Chat not found")
+            
+        return {"success": True}
+    except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 if __name__ == "__main__":
