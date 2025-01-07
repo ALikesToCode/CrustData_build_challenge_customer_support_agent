@@ -16,11 +16,16 @@ async function getDocumentPath(id: string, page: string): Promise<string> {
   return path.join(DOCS_BASE_PATH, id, `${page}.md`);
 }
 
+type RouteSegments = {
+  id: string;
+  page: string;
+};
+
 export async function GET(
-  request: NextRequest,
-  context: { params: { id: string; page: string } }
-): Promise<Response> {
-  const { id, page } = context.params;
+  request: Request,
+  { params }: { params: RouteSegments }
+) {
+  const { id, page } = params;
   
   try {
     const filePath = await getDocumentPath(id, page);
@@ -49,10 +54,10 @@ export async function GET(
 }
 
 export async function PUT(
-  request: NextRequest,
-  context: { params: { id: string; page: string } }
-): Promise<Response> {
-  const { id, page } = context.params;
+  request: Request,
+  { params }: { params: RouteSegments }
+) {
+  const { id, page } = params;
   
   try {
     const session = await getServerSession(authOptions);
