@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { ChatInput } from '@/components/chat';
 import { ApiKeyInput } from '@/components/ApiKeyInput';
 import { Button } from '@/components/ui/button';
@@ -13,8 +13,6 @@ import { chatService } from '@/services/chat';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { useToast } from '@/components/ui/use-toast';
 import Navbar from '@/components/Navbar';
-import { useSession } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
 import type { Components } from 'react-markdown';
 
 interface Message {
@@ -33,13 +31,34 @@ interface Chat {
 interface CodeProps {
   className?: string;
   children: React.ReactNode;
+  inline?: boolean;
 }
 
+const DEFAULT_CHAT_TITLE = 'New Conversation';
+
+// Create a custom theme based on oneDark with modified background
+const customTheme = {
+  ...oneDark,
+  'pre[class*="language-"]': {
+    ...oneDark['pre[class*="language-"]'],
+    background: 'rgb(51, 65, 85)',
+    backgroundColor: 'rgb(51, 65, 85)',
+  },
+  'code[class*="language-"]': {
+    ...oneDark['code[class*="language-"]'],
+    background: 'rgb(51, 65, 85)',
+    backgroundColor: 'rgb(51, 65, 85)',
+  },
+  'pre > code[class*="language-"]': {
+    ...oneDark['pre > code[class*="language-"]'],
+    background: 'rgb(51, 65, 85)',
+    backgroundColor: 'rgb(51, 65, 85)',
+  },
+};
+
 export default function ChatPage() {
-  const { data: session, status } = useSession();
-  const router = useRouter();
   const { toast } = useToast();
-  
+
   // State hooks
   const [messages, setMessages] = useState<Message[]>([]);
   const [chats, setChats] = useState<Chat[]>([]);
@@ -51,48 +70,47 @@ export default function ChatPage() {
   const [hasInitialized, setHasInitialized] = useState(false);
   const [editingChatId, setEditingChatId] = useState<string | null>(null);
 
-  // Event handlers with useCallback
+  const handleError = useCallback((error: unknown, message: string) => {
+    console.error(`Error: ${message}`, error);
+    toast({
+      title: "Error",
+      description: error instanceof Error ? error.message : message,
+      variant: "destructive"
+    });
+  }, [toast]);
+
+  const formatChatTitle = useCallback(() => {
+    const now = new Date();
+    return `Chat - ${now.toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true
+    })}`;
+  }, []);
+
   const handleNewChat = useCallback(async () => {
     try {
-      const now = new Date();
-      const formattedDate = now.toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true
-      });
-      const title = `Chat - ${formattedDate}`; // e.g., "Chat - Aug 15, 3:45 PM"
-      
-      const chat = await chatService.createChat(title);
+      const chat = await chatService.createChat(formatChatTitle());
       setChats(prev => [...prev, chat]);
       setCurrentChat(chat);
       setMessages([]);
     } catch (error) {
-      console.error('Error creating chat:', error);
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to create new chat",
-        variant: "destructive"
-      });
+      handleError(error, "Failed to create new chat");
     }
-  }, [toast]);
+  }, [formatChatTitle, handleError]);
 
   const handleUpdateChatTitle = useCallback(async (chatId: string, newTitle: string) => {
     try {
       await chatService.updateChat(chatId, newTitle);
-      setChats(prev => prev.map(chat => 
+      setChats(prev => prev.map(chat =>
         chat.id === chatId ? { ...chat, title: newTitle } : chat
       ));
     } catch (error) {
-      console.error('Error updating chat title:', error);
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to update chat title",
-        variant: "destructive"
-      });
+      handleError(error, "Failed to update chat title");
     }
-  }, [toast]);
+  }, [handleError]);
 
   const handleChatSelect = useCallback((chat: Chat) => {
     setCurrentChat(chat);
@@ -101,25 +119,48 @@ export default function ChatPage() {
   const handleDeleteChat = useCallback(async (chatId: string) => {
     try {
       await chatService.deleteChat(chatId);
-      setChats(prev => prev.filter(chat => chat.id !== chatId));
-      if (currentChat?.id === chatId) {
-        const remainingChats = chats.filter(chat => chat.id !== chatId);
-        setCurrentChat(remainingChats[0] || null);
+      setChats(prev => {
+        const updatedChats = prev.filter(chat => chat.id !== chatId);
+        if (currentChat?.id === chatId) {
+          setCurrentChat(updatedChats[0] || null);
+        }
+        return updatedChats;
+      });
+    } catch (error) {
+      handleError(error, "Failed to delete chat");
+    }
+  }, [currentChat, handleError]);
+
+  const processStreamResponse = useCallback(async (reader: ReadableStreamDefaultReader<Uint8Array>, updateContent: (content: string) => void) => {
+    let fullContent = '';
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = new TextDecoder().decode(value);
+        const lines = chunk.split('\n');
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              fullContent += data.text;
+              updateContent(fullContent);
+            } catch (e) {
+              console.error('Error parsing SSE data:', e);
+            }
+          }
+        }
       }
     } catch (error) {
-      console.error('Error deleting chat:', error);
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to delete chat",
-        variant: "destructive"
-      });
+      throw new Error(`Error processing stream response: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [chats, currentChat, toast]);
+  }, []);
 
   const handleSendMessage = useCallback(async (content: string) => {
     if (!currentChat) return;
 
-    // Add user message
     const userMessage: Message = {
       id: crypto.randomUUID(),
       chat_id: currentChat.id,
@@ -127,6 +168,7 @@ export default function ChatPage() {
       content: content.trim(),
       created_at: new Date().toISOString(),
     };
+
     setMessages(prev => [...prev, userMessage]);
     setIsLoading(true);
 
@@ -142,7 +184,6 @@ export default function ChatPage() {
         throw new Error('Network response was not ok');
       }
 
-      // Create a new assistant message
       const assistantMessage: Message = {
         id: crypto.randomUUID(),
         chat_id: currentChat.id,
@@ -150,6 +191,7 @@ export default function ChatPage() {
         content: '',
         created_at: new Date().toISOString(),
       };
+
       setMessages(prev => [...prev, assistantMessage]);
 
       const reader = response.body?.getReader();
@@ -157,52 +199,25 @@ export default function ChatPage() {
         throw new Error('No reader available');
       }
 
-      let fullContent = '';
-      // Read the stream
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        // Convert the chunk to text
-        const chunk = new TextDecoder().decode(value);
-        const lines = chunk.split('\n');
-
-        // Process each line
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            try {
-              const data = JSON.parse(line.slice(6));
-              fullContent += data.text;
-              // Update the last message (assistant's message)
-              setMessages(prev => {
-                const newMessages = [...prev];
-                const lastMessage = newMessages[newMessages.length - 1];
-                if (lastMessage.role === 'assistant') {
-                  lastMessage.content = fullContent;
-                }
-                return newMessages;
-              });
-            } catch (e) {
-              console.error('Error parsing SSE data:', e);
-            }
+      await processStreamResponse(reader, (content) => {
+        setMessages(prev => {
+          const newMessages = [...prev];
+          const lastMessage = newMessages[newMessages.length - 1];
+          if (lastMessage.role === 'assistant') {
+            lastMessage.content = content;
           }
-        }
-      }
+          return newMessages;
+        });
+      });
 
-      // Update chat title after completion
       const updatedChats = await chatService.getChats();
       setChats(updatedChats.chats || []);
     } catch (error) {
-      console.error('Error:', error);
-      toast({
-        title: "Error",
-        description: "Failed to send message. Please try again.",
-        variant: "destructive"
-      });
+      handleError(error, "Failed to send message. Please try again.");
     } finally {
       setIsLoading(false);
     }
-  }, [currentChat, crustdataApiKey, toast]);
+  }, [currentChat, crustdataApiKey, processStreamResponse, handleError]);
 
   // Keyboard shortcuts
   useHotkeys('mod+k', (event) => {
@@ -210,144 +225,91 @@ export default function ChatPage() {
     handleNewChat();
   });
 
-  // Effects
-  useEffect(() => {
-    if (status === 'unauthenticated') {
-      router.push('/');
-    }
-  }, [status, router]);
-
   // Initial load of chats
   useEffect(() => {
-    if (!session?.user || status !== 'authenticated' || hasInitialized) return;
-    
+    if (hasInitialized) return;
+
     const initializeChats = async () => {
       try {
         setIsLoadingChats(true);
         const response = await chatService.getChats();
         const chats = response.chats || [];
-        setChats(chats);
         
         if (chats.length > 0) {
+          setChats(chats);
           setCurrentChat(chats[0]);
         } else {
-          const newChat = await chatService.createChat("New Conversation");
+          const newChat = await chatService.createChat(DEFAULT_CHAT_TITLE);
           setChats([newChat]);
           setCurrentChat(newChat);
         }
         setHasInitialized(true);
       } catch (error) {
-        console.error('Error initializing chats:', error);
-        toast({
-          title: "Error",
-          description: error instanceof Error ? error.message : "Failed to load chats",
-          variant: "destructive"
-        });
+        handleError(error, "Failed to load chats");
       } finally {
         setIsLoadingChats(false);
       }
     };
 
     initializeChats();
-  }, [session?.user, status, hasInitialized, toast]);
+  }, [hasInitialized, handleError]);
 
   // Load messages only when chat changes
   useEffect(() => {
-    if (!currentChat?.id || !session?.user) return;
-    
+    if (!currentChat?.id) return;
+
     let isSubscribed = true;
     const chatId = currentChat.id;
-    
+
     const loadMessages = async () => {
-      // Don't reload if we already have messages for this chat
       if (messages.some(m => m.chat_id === chatId)) return;
-      
+
       try {
         const { messages: chatMessages } = await chatService.getChat(chatId);
         if (!isSubscribed || currentChat.id !== chatId) return;
         setMessages(chatMessages || []);
       } catch (err) {
-        console.error('Error loading chat messages:', err);
         if (!isSubscribed) return;
-        toast({
-          title: "Error",
-          description: err instanceof Error ? err.message : 'Failed to load chat messages',
-          variant: "destructive"
-        });
+        handleError(err, 'Failed to load chat messages');
         setMessages([]);
       }
     };
 
     loadMessages();
-    
+
     return () => {
       isSubscribed = false;
     };
-  }, [currentChat?.id, session?.user, toast, messages]);
+  }, [currentChat?.id, handleError, messages]);
 
-  // Loading state
-  if (status === 'loading') {
-    return (
-      <div className="min-h-screen flex flex-col">
-        <Navbar />
-        <div className="flex-1 bg-background-primary pt-24 pb-12 px-4 sm:px-6 lg:px-8">
-          <div className="h-full flex items-center justify-center">
-            <div className="flex items-center space-x-3">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500"></div>
-              <span className="text-text-primary">Loading...</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Unauthenticated state
-  if (status === 'unauthenticated') {
-    return (
-      <div className="min-h-screen flex flex-col">
-        <Navbar />
-        <div className="flex-1 bg-background-primary pt-24 pb-12 px-4 sm:px-6 lg:px-8">
-          <div className="h-full flex items-center justify-center">
-            <div className="text-center">
-              <h2 className="text-2xl font-semibold text-text-primary mb-4">Please Sign In</h2>
-              <p className="text-text-secondary mb-8">You need to be signed in to use the chat feature.</p>
-              <button
-                onClick={() => router.push('/')}
-                className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500"
-              >
-                Go to Sign In
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const components: Components = {
-    code({ className, children }: CodeProps) {
+  // Memoized components configuration
+  const components = useMemo<Components>(() => ({
+    code({ className, children, inline }: CodeProps) {
       const match = /language-(\w+)/.exec(className || '');
-      if (!match) {
+      if (!match || inline) {
         return (
-          <code className={`${className} bg-muted px-1.5 py-0.5 rounded`}>
+          <code className="px-1.5 py-0.5 rounded-md bg-slate-700/30 text-sm font-mono">
             {children}
           </code>
         );
       }
 
       return (
-        <div className="rounded-lg my-4 overflow-hidden">
+        <div className="relative rounded-lg my-4 overflow-hidden bg-slate-700">
+          <div className="absolute top-0 right-0 px-4 py-1 text-xs font-medium text-muted-foreground bg-slate-700/50 rounded-bl-lg border-l border-b border-border">
+            {match[1]}
+          </div>
           <SyntaxHighlighter
-            style={oneDark}
+            style={customTheme}
             language={match[1]}
             PreTag="div"
             customStyle={{
               margin: 0,
-              borderRadius: '0.5rem',
-              padding: '1rem',
+              padding: '2rem 1rem 1rem',
               fontSize: '0.875rem',
-              lineHeight: 1.5
+              lineHeight: 1.5,
+              background: 'rgb(51, 65, 85)',
+              backgroundColor: 'rgb(51, 65, 85)',
             }}
           >
             {String(children).replace(/\n$/, '')}
@@ -401,7 +363,7 @@ export default function ChatPage() {
       </blockquote>
     ),
     a: ({ href, children }) => (
-      <a 
+      <a
         href={href}
         className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
         target="_blank"
@@ -428,7 +390,7 @@ export default function ChatPage() {
         {children}
       </td>
     ),
-  };
+  }), []);
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
@@ -451,7 +413,7 @@ export default function ChatPage() {
 
         {/* Backdrop for mobile */}
         {isSidebarOpen && (
-          <div 
+          <div
             className="fixed inset-0 bg-background/80 backdrop-blur-sm z-20 lg:hidden"
             onClick={() => setIsSidebarOpen(false)}
             aria-hidden="true"
@@ -459,12 +421,11 @@ export default function ChatPage() {
         )}
 
         {/* Sidebar */}
-        <div className={`fixed lg:static inset-y-0 left-0 z-20 w-72 sm:w-80 bg-card border-r border-border transform transition-transform duration-200 ease-in-out ${
-          isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        } lg:translate-x-0 mt-16 lg:mt-0 h-[calc(100vh-4rem)]`}>
+        <div className={`fixed lg:static inset-y-0 left-0 z-20 w-72 sm:w-80 bg-card border-r border-border transform transition-transform duration-200 ease-in-out ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          } lg:translate-x-0 mt-16 lg:mt-0 h-[calc(100vh-4rem)]`}>
           <div className="flex flex-col h-full">
             <div className="p-4 border-b border-border">
-              <Button 
+              <Button
                 onClick={() => {
                   handleNewChat();
                   if (window.innerWidth < 1024) {
@@ -502,11 +463,10 @@ export default function ChatPage() {
                           setIsSidebarOpen(false);
                         }
                       }}
-                      className={`group p-3.5 rounded-lg border hover:border-border cursor-pointer transition-all ${
-                        currentChat?.id === chat.id
+                      className={`group p-3.5 rounded-lg border hover:border-border cursor-pointer transition-all ${currentChat?.id === chat.id
                           ? 'bg-primary/10 border-primary/30 shadow-sm'
                           : 'bg-primary/5 border-border/50 hover:bg-primary/7'
-                      }`}
+                        }`}
                     >
                       <div className="flex items-center justify-between">
                         <div className="font-medium text-sm truncate flex-1 mr-3">
@@ -545,8 +505,8 @@ export default function ChatPage() {
                                   aria-label="Edit chat title"
                                 >
                                   <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
-                                    <path d="m15 5 4 4"/>
+                                    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                                    <path d="m15 5 4 4" />
                                   </svg>
                                 </button>
                               </>
@@ -603,11 +563,10 @@ export default function ChatPage() {
                 <div key={message.id} className="group relative flex items-start max-w-4xl mx-auto">
                   {/* Avatar */}
                   <div className="flex-shrink-0 mr-3 sm:mr-5">
-                    <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center ${
-                      message.role === 'assistant' 
-                        ? 'bg-primary/10 ring-3 ring-primary/20' 
+                    <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center ${message.role === 'assistant'
+                        ? 'bg-primary/10 ring-3 ring-primary/20'
                         : 'bg-indigo-500/10 ring-3 ring-indigo-500/20'
-                    }`}>
+                      }`}>
                       {message.role === 'assistant' ? (
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5 sm:w-6 sm:h-6 text-primary/60">
                           <path d="M4.913 2.658c2.075-.27 4.19-.408 6.337-.408 2.147 0 4.262.139 6.337.408 1.922.25 3.291 1.861 3.405 3.727a4.403 4.403 0 00-1.032-.211 50.89 50.89 0 00-8.42 0c-2.358.196-4.04 2.19-4.04 4.434v4.286a4.47 4.47 0 002.433 3.984L7.28 21.53A.75.75 0 016 21v-4.03a48.527 48.527 0 01-1.087-.128C2.905 16.58 1.5 14.833 1.5 12.862V6.638c0-1.97 1.405-3.718 3.413-3.979z" />
@@ -661,21 +620,21 @@ export default function ChatPage() {
                                   );
                                 }
                                 return (
-                                  <div className="relative rounded-lg my-4 overflow-hidden bg-muted/50">
-                                    <div className="absolute top-0 right-0 px-4 py-1 text-xs font-medium text-muted-foreground bg-muted/50 rounded-bl-lg border-l border-b border-border">
+                                  <div className="relative rounded-lg my-4 overflow-hidden bg-slate-700">
+                                    <div className="absolute top-0 right-0 px-4 py-1 text-xs font-medium text-muted-foreground bg-slate-700/50 rounded-bl-lg border-l border-b border-border">
                                       {match[1]}
                                     </div>
                                     <SyntaxHighlighter
-                                      style={oneDark}
+                                      style={customTheme}
                                       language={match[1]}
                                       PreTag="div"
                                       customStyle={{
                                         margin: 0,
-                                        borderRadius: '0.5rem',
                                         padding: '2rem 1rem 1rem',
                                         fontSize: '0.875rem',
                                         lineHeight: 1.5,
-                                        background: 'transparent'
+                                        background: 'rgb(51, 65, 85)',
+                                        backgroundColor: 'rgb(51, 65, 85)',
                                       }}
                                     >
                                       {String(children).replace(/\n$/, '')}
@@ -700,7 +659,7 @@ export default function ChatPage() {
 
                   {/* Copy Button */}
                   {message.role === 'assistant' && (
-                    <button 
+                    <button
                       onClick={() => navigator.clipboard.writeText(message.content)}
                       className="opacity-0 group-hover:opacity-100 absolute -right-12 top-0 p-2.5 rounded-lg bg-background/80 hover:bg-background text-muted-foreground hover:text-foreground transition-all hidden sm:block"
                       title="Copy message"
@@ -739,8 +698,8 @@ export default function ChatPage() {
           {/* Input Area */}
           <div className="border-t border-border bg-background/95 backdrop-blur-xl sticky bottom-0">
             <div className="max-w-[85ch] mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
-              <ChatInput 
-                onSendMessage={handleSendMessage} 
+              <ChatInput
+                onSendMessage={handleSendMessage}
                 disabled={isLoading}
                 placeholder={
                   crustdataApiKey

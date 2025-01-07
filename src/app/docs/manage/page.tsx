@@ -197,9 +197,9 @@ export default function ManageDocsPage() {
         setCreateDocData({ title: '', content: '' });
       }
       setSuccess('Document deleted successfully!');
-    } catch (err: any) {
-      console.error('Error deleting document:', err);
-      setError(err.message || 'Failed to delete document');
+    } catch (error: unknown) {
+      console.error('Error deleting document:', error);
+      setError(error instanceof Error ? error.message : 'Failed to delete document');
     } finally {
       setProcessingDocs(prev => {
         const next = new Set(prev);
@@ -262,9 +262,9 @@ export default function ManageDocsPage() {
         const refreshData = await refreshResponse.json();
         setDocs(refreshData.sections.sort((a: Doc, b: Doc) => a.order - b.order));
       }
-    } catch (err: any) {
-      console.error('Error creating document:', err);
-      setError(err.message || 'Failed to create document');
+    } catch (error: unknown) {
+      console.error('Error creating document:', error);
+      setError(error instanceof Error ? error.message : 'Failed to create document');
     } finally {
       setIsCreatingDoc(false);
     }
@@ -522,15 +522,17 @@ export default function ManageDocsPage() {
                       />
                     </div>
                   ) : (
-                    <div className="h-full p-6 overflow-y-auto">
-                      <div className="prose dark:prose-invert max-w-none bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 p-6 shadow-sm">
-                        <ReactMarkdown
-                          remarkPlugins={[remarkGfm, remarkMath]}
-                          rehypePlugins={[rehypeRaw, rehypeSanitize, rehypeKatex]}
-                          components={components}
-                        >
-                          {createDocData.content || '*No content yet. Start writing in the editor.*'}
-                        </ReactMarkdown>
+                    <div className="flex-1 h-[calc(100vh-12rem)] overflow-hidden">
+                      <div className="h-full p-6 overflow-y-auto">
+                        <div className="prose dark:prose-invert max-w-none bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 p-6 shadow-sm">
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm, remarkMath]}
+                            rehypePlugins={[rehypeRaw, rehypeSanitize, rehypeKatex]}
+                            components={components}
+                          >
+                            {createDocData.content || '*No content yet. Start writing in the editor.*'}
+                          </ReactMarkdown>
+                        </div>
                       </div>
                     </div>
                   )}

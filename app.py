@@ -791,25 +791,25 @@ def check_rate_limit(key: str) -> Dict[str, int]:
                 VALUES (:key, 0, :reset_at)
             """, {
                 "key": key,
-                "reset_at": now + timedelta(hours=24)
+                "reset_at": now + timedelta(hours=3)
             })
             db.commit()
-            return {"remaining": 25, "total": 25, "reset_at": (now + timedelta(hours=24)).isoformat()}
+            return {"remaining": 25, "total": 25, "reset_at": (now + timedelta(hours=3)).isoformat()}
         
         count, reset_at = result
         
         if now >= reset_at:
-            # Reset if 24 hours have passed
+            # Reset if 3 hours have passed
             db.execute("""
                 UPDATE rate_limits 
                 SET count = 0, reset_at = :reset_at
                 WHERE key = :key
             """, {
                 "key": key,
-                "reset_at": now + timedelta(hours=24)
+                "reset_at": now + timedelta(hours=3)
             })
             db.commit()
-            return {"remaining": 25, "total": 25, "reset_at": (now + timedelta(hours=24)).isoformat()}
+            return {"remaining": 25, "total": 25, "reset_at": (now + timedelta(hours=3)).isoformat()}
         
         remaining = max(0, 25 - count)
         return {
@@ -870,7 +870,7 @@ async def increment_rate_limit(request: Request):
                 VALUES (:key, 1, :reset_at)
             """, {
                 "key": key,
-                "reset_at": now + timedelta(hours=24)
+                "reset_at": now + timedelta(hours=3)
             })
             db.commit()
             return {
@@ -882,14 +882,14 @@ async def increment_rate_limit(request: Request):
         count, reset_at = result
         
         if now >= reset_at:
-            # Reset if 24 hours have passed
+            # Reset if 3 hours have passed
             db.execute("""
                 UPDATE rate_limits 
                 SET count = 1, reset_at = :reset_at
                 WHERE key = :key
             """, {
                 "key": key,
-                "reset_at": now + timedelta(hours=24)
+                "reset_at": now + timedelta(hours=3)
             })
             db.commit()
             return {
@@ -918,73 +918,6 @@ async def increment_rate_limit(request: Request):
             "total": 25,
             "isLimited": remaining <= 0
         }
-    except HTTPException:
-        raise
-        with get_db() as db:
-            # Get current rate limit info
-            result = db.execute("""
-                SELECT count, reset_at 
-                FROM rate_limits 
-                WHERE key = :key
-            """, {"key": key}).fetchone()
-            
-            now = datetime.utcnow()
-            
-            if not result:
-                # Initialize new rate limit
-                db.execute("""
-                    INSERT INTO rate_limits (key, count, reset_at)
-                    VALUES (:key, 1, :reset_at)
-                """, {
-                    "key": key,
-                    "reset_at": now + timedelta(hours=24)
-                })
-                db.commit()
-                return {
-                    "remaining": 24,
-                    "total": 25,
-                    "isLimited": False
-                }
-            
-            count, reset_at = result
-            
-            if now >= reset_at:
-                # Reset if 24 hours have passed
-                db.execute("""
-                    UPDATE rate_limits 
-                    SET count = 1, reset_at = :reset_at
-                    WHERE key = :key
-                """, {
-                    "key": key,
-                    "reset_at": now + timedelta(hours=24)
-                })
-                db.commit()
-                return {
-                    "remaining": 24,
-                    "total": 25,
-                    "isLimited": False
-                }
-            
-            # Check if rate limited
-            remaining = max(0, 25 - count)
-            if remaining <= 0:
-                raise HTTPException(status_code=429, detail="Rate limit exceeded")
-            
-            # Increment count
-            db.execute("""
-                UPDATE rate_limits 
-                SET count = count + 1
-                WHERE key = :key
-            """, {"key": key})
-            db.commit()
-            
-            # Get updated remaining count
-            remaining = max(0, 25 - (count + 1))
-            return {
-                "remaining": remaining,
-                "total": 25,
-                "isLimited": remaining <= 0
-            }
     except HTTPException:
         raise
     except Exception as e:
