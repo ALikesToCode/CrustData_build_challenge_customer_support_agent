@@ -15,12 +15,17 @@ async function getDocumentPath(id: string, page: string): Promise<string> {
   return path.join(DOCS_BASE_PATH, id, `${page}.md`);
 }
 
+interface PageParams {
+  id: string;
+  page: string;
+}
+
 export async function GET(
-  request: Request,
-  { params: { id, page } }: { params: { id: string; page: string } }
-) {
+  _request: Request,
+  { params }: { params: PageParams }
+): Promise<Response> {
   try {
-    const filePath = await getDocumentPath(id, page);
+    const filePath = await getDocumentPath(params.id, params.page);
     const content = await fs.readFile(filePath, 'utf-8');
 
     return new NextResponse(content, {
@@ -31,8 +36,8 @@ export async function GET(
     });
   } catch (error) {
     console.error('[Documentation] Failed to load page:', { 
-      id, 
-      page, 
+      id: params.id, 
+      page: params.page, 
       error 
     });
 
@@ -47,8 +52,8 @@ export async function GET(
 
 export async function PUT(
   request: Request,
-  { params: { id, page } }: { params: { id: string; page: string } }
-) {
+  { params }: { params: PageParams }
+): Promise<Response> {
   try {
     const session = await getServerSession(authOptions);
 
@@ -69,8 +74,8 @@ export async function PUT(
       );
     }
 
-    const dirPath = path.join(DOCS_BASE_PATH, id);
-    const filePath = await getDocumentPath(id, page);
+    const dirPath = path.join(DOCS_BASE_PATH, params.id);
+    const filePath = await getDocumentPath(params.id, params.page);
 
     // Ensure directory exists
     await fs.mkdir(dirPath, { recursive: true });
@@ -86,8 +91,8 @@ export async function PUT(
     });
   } catch (error) {
     console.error('[Documentation] Failed to save page:', { 
-      id, 
-      page, 
+      id: params.id, 
+      page: params.page, 
       error 
     });
 
