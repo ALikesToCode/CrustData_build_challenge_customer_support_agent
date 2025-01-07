@@ -22,11 +22,7 @@ interface PageParams {
   page: string;
 }
 
-// @ts-ignore
-export async function GET(
-  _request: Request,
-  { params }: { params: PageParams }
-): Promise<Response> {
+export const GET: RouteHandler<PageParams> = async (request, { params }) => {
   try {
     const filePath = await getDocumentPath(params.id, params.page);
     const content = await fs.readFile(filePath, 'utf-8');
@@ -51,13 +47,9 @@ export async function GET(
 
     return NextResponse.json(response, { status: 404 });
   }
-}
+};
 
-// @ts-ignore
-export async function PUT(
-  request: Request,
-  { params }: { params: PageParams }
-): Promise<Response> {
+export const PUT: RouteHandler<PageParams> = async (request, { params }) => {
   try {
     const session = await getServerSession(authOptions);
 
@@ -107,4 +99,4 @@ export async function PUT(
 
     return NextResponse.json(response, { status: 500 });
   }
-}
+};
