@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs/promises';
 import path from 'path';
 import { getServerSession } from 'next-auth';
@@ -16,10 +16,10 @@ async function getDocumentPath(id: string, page: string): Promise<string> {
 }
 
 export async function GET(
-  request: Request,
-  { params }: { params: { id: string; page: string } }
+  _req: NextRequest,
+  context: { params: { id: string; page: string } }
 ) {
-  const { id, page } = params;
+  const { id, page } = context.params;
   
   try {
     const filePath = await getDocumentPath(id, page);
@@ -48,10 +48,10 @@ export async function GET(
 }
 
 export async function PUT(
-  request: Request,
-  { params }: { params: { id: string; page: string } }
+  req: NextRequest,
+  context: { params: { id: string; page: string } }
 ) {
-  const { id, page } = params;
+  const { id, page } = context.params;
   
   try {
     const session = await getServerSession(authOptions);
@@ -64,7 +64,7 @@ export async function PUT(
       );
     }
 
-    const content = await request.text();
+    const content = await req.text();
 
     if (!content.trim()) {
       return NextResponse.json(
