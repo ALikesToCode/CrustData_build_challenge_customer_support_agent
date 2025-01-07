@@ -4,17 +4,17 @@ import path from 'path';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 
-type Params = {
+interface PageParams {
   id: string;
   page: string;
-};
+}
 
 export async function GET(
   request: NextRequest,
-  context: { params: Params }
-): Promise<NextResponse> {
+  { params }: { params: PageParams }
+): Promise<Response> {
   try {
-    const { id, page } = context.params;
+    const { id, page } = params;
     const filePath = path.join(process.cwd(), 'docs', id, `${page}.md`);
     const content = await fs.readFile(filePath, 'utf-8');
     return new NextResponse(content, {
@@ -31,8 +31,8 @@ export async function GET(
 
 export async function PUT(
   request: NextRequest,
-  context: { params: Params }
-): Promise<NextResponse> {
+  { params }: { params: PageParams }
+): Promise<Response> {
   try {
     const session = await getServerSession(authOptions);
     // @ts-expect-error - is_admin is added by our auth configuration
@@ -43,7 +43,7 @@ export async function PUT(
       );
     }
 
-    const { id, page } = context.params;
+    const { id, page } = params;
     const content = await request.text();
     const filePath = path.join(process.cwd(), 'docs', id, `${page}.md`);
     
