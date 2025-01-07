@@ -4,10 +4,10 @@ A modern web application built with Next.js and FastAPI that serves as an AI-pow
 
 ## Features
 
-- 🤖 AI-powered chat assistant for API support
+- 🤖 AI-powered chat assistant for API support using Google Gemini
 - 📚 Interactive API documentation browser
 - 🌓 Dark/Light theme support
-- 👥 User authentication and authorization
+- 👥 User authentication and authorization with Supabase
 - 🔐 Admin panel for user management
 - 💬 Real-time chat with markdown support
 - 📱 Responsive design for all devices
@@ -23,6 +23,7 @@ A modern web application built with Next.js and FastAPI that serves as an AI-pow
   - React Markdown
   - Next Themes
   - React Syntax Highlighter
+  - Next Auth
 
 - **Backend:**
   - FastAPI
@@ -30,6 +31,13 @@ A modern web application built with Next.js and FastAPI that serves as an AI-pow
   - Supabase
   - JWT Authentication
   - bcrypt for password hashing
+  - Gunicorn for production deployment
+
+- **DevOps:**
+  - PM2 for process management
+  - Nginx for reverse proxy
+  - Docker support
+  - Automated deployment scripts
 
 ## Prerequisites
 
@@ -37,8 +45,10 @@ A modern web application built with Next.js and FastAPI that serves as an AI-pow
 - Python 3.8+
 - Supabase account
 - Google Gemini API key
+- PM2 (for production)
+- Nginx (for production)
 
-## Getting Started
+## Development Setup
 
 ### 1. Clone the repository
 
@@ -61,54 +71,50 @@ npm install
 
 ### 3. Environment Setup
 
-Create a `.env` file in the root directory with the following variables:
+Create a `.env` file in the root directory:
 
 ```env
-NEXT_PUBLIC_GEMINI_API_KEY=your_gemini_api_key_here
+# Backend environment variables
+GEMINI_API_KEY=your_gemini_api_key_here
 NEXT_PUBLIC_BACKEND_URL=http://localhost:8000
 NEXT_PUBLIC_FRONTEND_URL=http://localhost:3000
-JWT_SECRET_KEY=your_jwt_secret_key_here
+JWT_SECRET_KEY=your_jwt_secret_here
 BACKEND_PORT=8000
 FRONTEND_PORT=3000
 
 # Admin credentials
 ADMIN_EMAIL=admin@example.com
-ADMIN_PASSWORD=admin_password_here
+ADMIN_PASSWORD=your_admin_password
 
-# Supabase configuration
-SUPABASE_URL=your_supabase_url_here
-SUPABASE_JWT_SECRET=your_supabase_jwt_secret_here
-SUPABASE_ANON_KEY=your_supabase_anon_key_here
+# Database URLs
+DATABASE_URL=your_supabase_database_url
+POSTGRES_URL=your_supabase_postgres_url
+POSTGRES_PRISMA_URL=your_supabase_prisma_url
+POSTGRES_URL_NON_POOLING=your_supabase_non_pooling_url
 
-# Database configuration (using proxy)
-DATABASE_URL=http://localhost:8000/api/db
-DATABASE_PROXY_URL=http://localhost:8000/api/db/proxy
+# Supabase Configuration
+SUPABASE_URL=your_supabase_url
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
+SUPABASE_JWT_SECRET=your_supabase_jwt_secret
+SUPABASE_ANON_KEY=your_supabase_anon_key
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
 
+# Next.js Configuration
 NEXT_PUBLIC_API_URL=http://localhost:5000
-NEXTAUTH_URL=http://localhost:3001
-NEXTAUTH_SECRET=your_nextauth_secret_here
-ADMIN_USERNAME=admin
-ADMIN_PASSWORD=your_admin_password_here
-ALLOWED_ORIGINS=http://localhost:3001
+NEXTAUTH_URL=http://localhost:3000
+NEXTAUTH_SECRET=your_nextauth_secret
+ALLOWED_ORIGINS=http://localhost:3000
 ```
 
-### 4. Initialize the Database
+### 4. Start Development Servers
 
-Run the following commands to set up the database and create the admin user:
-
-```bash
-python init_admin.py
-python setup_supabase.py
-```
-
-### 5. Start the Application
-
-Start the backend server:
+Backend:
 ```bash
 python app.py
 ```
 
-Start the frontend development server:
+Frontend:
 ```bash
 npm run dev
 ```
@@ -117,31 +123,101 @@ The application will be available at:
 - Frontend: http://localhost:3000
 - Backend: http://localhost:8000
 
+## Production Deployment
+
+### 1. Set Up Production Environment
+
+Create a `.env.production` file:
+```bash
+cp .env.production.example .env.production
+nano .env.production
+```
+
+Update all the necessary environment variables with your production values.
+
+### 2. Install Production Dependencies
+
+```bash
+# Install PM2 globally
+npm install -g pm2
+
+# Install Python production dependencies
+pip install gunicorn
+```
+
+### 3. Configure Nginx
+
+```bash
+# Copy Nginx configuration
+sudo cp nginx.conf /etc/nginx/nginx.conf
+
+# Update the configuration with your domain
+sudo nano /etc/nginx/nginx.conf
+
+# Test and restart Nginx
+sudo nginx -t
+sudo systemctl restart nginx
+```
+
+### 4. Deploy the Application
+
+```bash
+# Make the deployment script executable
+chmod +x deploy.sh
+
+# Run the deployment
+./deploy.sh
+```
+
+The deployment script will:
+- Verify environment variables
+- Set up Python virtual environment
+- Install dependencies
+- Build the Next.js frontend
+- Run database migrations
+- Start both frontend and backend with PM2
+- Configure process monitoring
+
+### 5. Post-Deployment Steps
+
+1. Set up SSL certificates:
+```bash
+sudo certbot --nginx -d your-domain.com
+```
+
+2. Monitor the application:
+```bash
+pm2 monit
+```
+
+3. View logs:
+```bash
+# Frontend logs
+pm2 logs crustdata-chat-frontend
+
+# Backend logs
+pm2 logs crustdata-chat-backend
+```
+
 ## Features in Detail
 
 ### AI Chat Assistant
-- Provides instant responses to API-related questions
+- Powered by Google Gemini AI
 - Context-aware responses based on documentation
-- Support for code snippets and markdown formatting
+- Code snippet support with syntax highlighting
 - Rate limiting for non-authenticated users
 
-### Documentation Browser
-- Interactive documentation navigation
-- Syntax highlighting for code examples
-- Dark/Light theme support
+### Documentation Management
+- Markdown-based documentation editor
+- Real-time preview
+- Version control support
 - Search functionality
 
 ### User Management
-- User authentication and authorization
-- Admin panel for user management
-- Secure password hashing
-- JWT-based authentication
-
-### API Integration
-- Real-time API testing
-- Request/Response examples
-- Error handling and suggestions
-- Rate limiting and usage tracking
+- Supabase authentication integration
+- Role-based access control
+- Admin dashboard for user management
+- Secure password handling
 
 ## Contributing
 
@@ -161,3 +237,5 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 - Next.js Team
 - FastAPI Team
 - Tailwind CSS Team
+- Google Gemini AI Team
+- Supabase Team
