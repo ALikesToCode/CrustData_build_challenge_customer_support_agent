@@ -1,27 +1,24 @@
 /* eslint-disable */
 // @ts-nocheck
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs';
+import { cookies } from 'next/headers';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import bcrypt from 'bcryptjs';
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 export async function GET() {
   try {
     const session = await getServerSession(authOptions);
 
-    // @ts-expect-error - is_admin is added by our auth configuration
-    if (!session?.user?.is_admin) {
+    if (!session?.user?.isAdmin) {
       return NextResponse.json(
         { error: 'Unauthorized - Admin access required' },
         { status: 401 }
       );
     }
+
+    const supabase = createRouteHandlerClient({ cookies });
 
     // Fetch users from Supabase
     const { data: users, error } = await supabase
@@ -51,14 +48,14 @@ export async function POST(request: Request) {
   try {
     const session = await getServerSession(authOptions);
 
-    // @ts-expect-error - is_admin is added by our auth configuration
-    if (!session?.user?.is_admin) {
+    if (!session?.user?.isAdmin) {
       return NextResponse.json(
         { error: 'Unauthorized - Admin access required' },
         { status: 401 }
       );
     }
 
+    const supabase = createRouteHandlerClient({ cookies });
     const { email, password, is_admin } = await request.json();
 
     // Validate input
@@ -86,10 +83,26 @@ export async function POST(request: Request) {
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Create user in Supabase
-    const { data: user, error } = await supabase
+    // Create user in Supabase Auth
+    const { data: authUser, error: authError } = await supabase.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+    });
+
+    if (authError) {
+      console.error('Error creating auth user:', authError);
+      return NextResponse.json(
+        { error: 'Failed to create user' },
+        { status: 500 }
+      );
+    }
+
+    // Create user in our users table
+    const { data: user, error: dbError } = await supabase
       .from('users')
       .insert({
+        id: authUser.user.id,
         email,
         password: hashedPassword,
         is_admin: is_admin || false,
@@ -97,8 +110,10 @@ export async function POST(request: Request) {
       .select()
       .single();
 
-    if (error) {
-      console.error('Error creating user:', error);
+    if (dbError) {
+      console.error('Error creating user in DB:', dbError);
+      // Cleanup: delete the auth user since DB insert failed
+      await supabase.auth.admin.deleteUser(authUser.user.id);
       return NextResponse.json(
         { error: 'Failed to create user' },
         { status: 500 }

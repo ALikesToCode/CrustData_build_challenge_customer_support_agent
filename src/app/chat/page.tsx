@@ -1,34 +1,14 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo, ComponentPropsWithoutRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ChatInput } from '@/components/chat';
+import { ChatMessage } from '@/components/chat/ChatMessage';
 import { ApiKeyInput } from '@/components/ApiKeyInput';
 import { Button } from '@/components/ui/button';
-import ReactMarkdown from 'react-markdown';
-import type { Components } from 'react-markdown';
-import type { Node } from 'unist';
-import remarkGfm from 'remark-gfm';
-import rehypeRaw from 'rehype-raw';
 import { chatService } from '@/services/chat';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { useToast } from '@/components/ui/use-toast';
 import Navbar from '@/components/Navbar';
-
-type BaseProps = {
-  node?: Node;
-  children?: React.ReactNode;
-};
-
-type CodeProps = BaseProps & ComponentPropsWithoutRef<'code'>;
-type HeadingProps = BaseProps & ComponentPropsWithoutRef<'h1'>;
-type ParagraphProps = BaseProps & ComponentPropsWithoutRef<'p'>;
-type ListProps = BaseProps & ComponentPropsWithoutRef<'ul'>;
-type ListItemProps = BaseProps & ComponentPropsWithoutRef<'li'>;
-type BlockquoteProps = BaseProps & ComponentPropsWithoutRef<'blockquote'>;
-type AnchorProps = BaseProps & ComponentPropsWithoutRef<'a'>;
-type HrProps = BaseProps & ComponentPropsWithoutRef<'hr'>;
-type TableProps = BaseProps & ComponentPropsWithoutRef<'table'>;
-type TableCellProps = BaseProps & ComponentPropsWithoutRef<'td'>;
 
 interface Message {
   id: string;
@@ -58,6 +38,33 @@ export default function ChatPage() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [hasInitialized, setHasInitialized] = useState(false);
   const [editingChatId, setEditingChatId] = useState<string | null>(null);
+
+  const processStreamResponse = useCallback(async (reader: ReadableStreamDefaultReader<Uint8Array>, updateContent: (content: string) => void) => {
+    let fullContent = '';
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = new TextDecoder().decode(value);
+        const lines = chunk.split('\n');
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              fullContent += data.text;
+              updateContent(fullContent);
+            } catch (e) {
+              console.error('Error parsing SSE data:', e);
+            }
+          }
+        }
+      }
+    } catch (error) {
+      throw new Error(`Error processing stream response: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }, []);
 
   const handleError = useCallback((error: unknown, message: string) => {
     console.error(`Error: ${message}`, error);
@@ -119,33 +126,6 @@ export default function ChatPage() {
       handleError(error, "Failed to delete chat");
     }
   }, [currentChat, handleError]);
-
-  const processStreamResponse = useCallback(async (reader: ReadableStreamDefaultReader<Uint8Array>, updateContent: (content: string) => void) => {
-    let fullContent = '';
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = new TextDecoder().decode(value);
-        const lines = chunk.split('\n');
-
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            try {
-              const data = JSON.parse(line.slice(6));
-              fullContent += data.text;
-              updateContent(fullContent);
-            } catch (e) {
-              console.error('Error parsing SSE data:', e);
-            }
-          }
-        }
-      }
-    } catch (error) {
-      throw new Error(`Error processing stream response: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }, []);
 
   const handleSendMessage = useCallback(async (content: string) => {
     if (!currentChat) return;
@@ -271,83 +251,6 @@ export default function ChatPage() {
     };
   }, [currentChat?.id, handleError, messages]);
 
-  // Memoized components configuration
-  const components = useMemo<Components>(() => ({
-    code(props: CodeProps) {
-      const { className, children } = props;
-      const match = /language-(\w+)/.exec(className || '');
-      const isInline = !match;
-      
-      if (isInline) {
-        return (
-          <code className="px-1.5 py-0.5 rounded-md bg-slate-700/30 text-sm font-mono" {...props}>
-            {children}
-          </code>
-        );
-      }
-
-      const language = match ? match[1] : '';
-      return (
-        <div className="relative rounded-lg my-4 overflow-hidden bg-slate-700">
-          <div className="absolute right-2 top-2 text-xs text-slate-400">
-            {language}
-          </div>
-          <pre className="overflow-x-auto p-4 text-sm">
-            <code className={className} {...props}>
-              {children}
-            </code>
-          </pre>
-        </div>
-      );
-    },
-    h1(props: HeadingProps) {
-      return <h1 className="text-2xl font-bold tracking-tight mt-6 mb-4 first:mt-0" {...props} />;
-    },
-    h2(props: HeadingProps) {
-      return <h2 className="text-xl font-semibold tracking-tight mt-6 mb-3" {...props} />;
-    },
-    h3(props: HeadingProps) {
-      return <h3 className="text-lg font-semibold tracking-tight mt-6 mb-3" {...props} />;
-    },
-    h4(props: HeadingProps) {
-      return <h4 className="text-base font-semibold tracking-tight mt-4 mb-2" {...props} />;
-    },
-    p(props: ParagraphProps) {
-      return <p className="mb-4 last:mb-0 leading-7" {...props} />;
-    },
-    ul(props: ListProps) {
-      return <ul className="mb-4 ml-6 list-disc space-y-2" {...props} />;
-    },
-    ol(props: ListProps) {
-      return <ol className="mb-4 ml-6 list-decimal space-y-2" {...props} />;
-    },
-    li(props: ListItemProps) {
-      return <li className="leading-7" {...props} />;
-    },
-    blockquote(props: BlockquoteProps) {
-      return <blockquote className="mt-6 border-l-2 border-slate-300 pl-6 italic" {...props} />;
-    },
-    a(props: AnchorProps) {
-      return <a className="text-primary hover:underline" target="_blank" rel="noopener noreferrer" {...props} />;
-    },
-    hr(props: HrProps) {
-      return <hr className="my-6 border-border" {...props} />;
-    },
-    table(props: TableProps) {
-      return (
-        <div className="my-4 w-full overflow-y-auto">
-          <table className="w-full border-collapse border border-border" {...props} />
-        </div>
-      );
-    },
-    th(props: TableCellProps) {
-      return <th className="border border-border bg-muted px-4 py-2 text-left font-semibold" {...props} />;
-    },
-    td(props: TableCellProps) {
-      return <td className="border border-border px-4 py-2" {...props} />;
-    }
-  }), []);
-
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <Navbar />
@@ -413,74 +316,77 @@ export default function ChatPage() {
                   {chats.map(chat => (
                     <div
                       key={chat.id}
-                      onClick={() => {
-                        handleChatSelect(chat);
-                        if (window.innerWidth < 1024) {
-                          setIsSidebarOpen(false);
-                        }
-                      }}
-                      className={`group p-3.5 rounded-lg border hover:border-border cursor-pointer transition-all ${currentChat?.id === chat.id
+                      className={`group p-3.5 rounded-lg border hover:border-border transition-all ${
+                        currentChat?.id === chat.id
                           ? 'bg-primary/10 border-primary/30 shadow-sm'
                           : 'bg-primary/5 border-border/50 hover:bg-primary/7'
-                        }`}
+                      }`}
                     >
                       <div className="flex items-center justify-between">
-                        <div className="font-medium text-sm truncate flex-1 mr-3">
-                          <div className="flex items-center gap-2 w-full">
-                            {editingChatId === chat.id ? (
-                              <input
-                                type="text"
-                                defaultValue={chat.title}
-                                className="w-full bg-background px-2 py-1 rounded border border-primary/30 focus:outline-none focus:ring-1 focus:ring-primary"
-                                onBlur={(e) => {
-                                  const newTitle = e.target.value.trim();
-                                  setEditingChatId(null);
-                                  if (newTitle && newTitle !== chat.title) {
-                                    handleUpdateChatTitle(chat.id, newTitle);
-                                  }
+                        {editingChatId === chat.id ? (
+                          <input
+                            type="text"
+                            defaultValue={chat.title}
+                            className="w-full bg-background px-2 py-1 rounded border border-primary/30 focus:outline-none focus:ring-1 focus:ring-primary"
+                            onBlur={(e) => {
+                              const newTitle = e.target.value.trim();
+                              setEditingChatId(null);
+                              if (newTitle && newTitle !== chat.title) {
+                                handleUpdateChatTitle(chat.id, newTitle);
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.currentTarget.blur();
+                              } else if (e.key === 'Escape') {
+                                setEditingChatId(null);
+                              }
+                            }}
+                            onClick={(e) => e.stopPropagation()}
+                            autoFocus
+                          />
+                        ) : (
+                          <div className="flex items-center justify-between w-full">
+                            <div 
+                              className="flex-1 font-medium text-sm truncate cursor-pointer"
+                              onClick={() => {
+                                handleChatSelect(chat);
+                                if (window.innerWidth < 1024) {
+                                  setIsSidebarOpen(false);
+                                }
+                              }}
+                            >
+                              {chat.title}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingChatId(chat.id);
                                 }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.currentTarget.blur();
-                                  } else if (e.key === 'Escape') {
-                                    setEditingChatId(null);
-                                  }
+                                className="opacity-0 group-hover:opacity-100 p-1.5 hover:bg-primary/10 rounded-md transition-all"
+                                aria-label="Edit chat title"
+                              >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                                  <path d="m15 5 4 4" />
+                                </svg>
+                              </button>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeleteChat(chat.id);
                                 }}
-                                onClick={(e) => e.stopPropagation()}
-                                autoFocus
-                              />
-                            ) : (
-                              <>
-                                <span className="truncate">{chat.title}</span>
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setEditingChatId(chat.id);
-                                  }}
-                                  className="opacity-0 group-hover:opacity-100 p-1.5 hover:bg-primary/10 rounded-md transition-all"
-                                  aria-label="Edit chat title"
-                                >
-                                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-                                    <path d="m15 5 4 4" />
-                                  </svg>
-                                </button>
-                              </>
-                            )}
+                                className="opacity-0 group-hover:opacity-100 p-1.5 hover:bg-destructive/10 rounded-md transition-all"
+                                aria-label="Delete chat"
+                              >
+                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M18 6L6 18M6 6l12 12" />
+                                </svg>
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteChat(chat.id);
-                          }}
-                          className="opacity-0 group-hover:opacity-100 p-1.5 hover:bg-destructive/10 rounded-md transition-all"
-                          aria-label="Delete chat"
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M18 6L6 18M6 6l12 12" />
-                          </svg>
-                        </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -498,7 +404,7 @@ export default function ChatPage() {
         {/* Main Chat Area */}
         <div className="flex-1 flex flex-col h-[calc(100vh-4rem)] relative">
           {/* Messages Container */}
-          <div className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6 space-y-6 sm:space-y-8">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6 space-y-6">
             {messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center space-y-4 sm:space-y-6 p-4">
                 <div className="w-16 sm:w-20 h-16 sm:h-20 rounded-full bg-primary/10 ring-8 ring-primary/20 flex items-center justify-center">
@@ -516,84 +422,14 @@ export default function ChatPage() {
               </div>
             ) : (
               messages.map((message) => (
-                <div key={message.id} className="group relative flex items-start max-w-4xl mx-auto">
-                  {/* Avatar */}
-                  <div className="flex-shrink-0 mr-3 sm:mr-5">
-                    <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center ${message.role === 'assistant'
-                        ? 'bg-primary/10 ring-3 ring-primary/20'
-                        : 'bg-indigo-500/10 ring-3 ring-indigo-500/20'
-                      }`}>
-                      {message.role === 'assistant' ? (
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5 sm:w-6 sm:h-6 text-primary/60">
-                          <path d="M4.913 2.658c2.075-.27 4.19-.408 6.337-.408 2.147 0 4.262.139 6.337.408 1.922.25 3.291 1.861 3.405 3.727a4.403 4.403 0 00-1.032-.211 50.89 50.89 0 00-8.42 0c-2.358.196-4.04 2.19-4.04 4.434v4.286a4.47 4.47 0 002.433 3.984L7.28 21.53A.75.75 0 016 21v-4.03a48.527 48.527 0 01-1.087-.128C2.905 16.58 1.5 14.833 1.5 12.862V6.638c0-1.97 1.405-3.718 3.413-3.979z" />
-                          <path d="M15.75 7.5c-1.376 0-2.739.057-4.086.169C10.124 7.797 9 9.103 9 10.609v4.285c0 1.507 1.128 2.814 2.67 2.94 1.243.102 2.5.157 3.768.165l2.782 2.781a.75.75 0 001.28-.53v-2.39l.33-.026c1.542-.125 2.67-1.433 2.67-2.94v-4.286c0-1.505-1.125-2.811-2.664-2.94A49.392 49.392 0 0015.75 7.5z" />
-                        </svg>
-                      ) : (
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500">
-                          <path fillRule="evenodd" d="M7.5 6a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM3.751 20.105a8.25 8.25 0 0116.498 0 .75.75 0 01-.437.695A18.683 18.683 0 0112 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 01-.437-.695z" clipRule="evenodd" />
-                        </svg>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Message Content */}
-                  <div className="flex-1 overflow-hidden">
-                    {message.role === 'assistant' ? (
-                      <div className="prose prose-slate dark:prose-invert max-w-none">
-                        <div className="rounded-xl bg-card/50 p-4 sm:p-6">
-                          <ReactMarkdown
-                            remarkPlugins={[remarkGfm]}
-                            rehypePlugins={[rehypeRaw]}
-                            components={components}
-                          >
-                            {message.content}
-                          </ReactMarkdown>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="rounded-xl bg-primary/5 p-4 sm:p-6">
-                        <p className="text-sm sm:text-base leading-7">
-                          {message.content}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Copy Button */}
-                  {message.role === 'assistant' && (
-                    <button
-                      onClick={() => navigator.clipboard.writeText(message.content)}
-                      className="opacity-0 group-hover:opacity-100 absolute -right-12 top-0 p-2.5 rounded-lg bg-background/80 hover:bg-background text-muted-foreground hover:text-foreground transition-all hidden sm:block"
-                      title="Copy message"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
-                        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-                      </svg>
-                    </button>
-                  )}
-                </div>
+                <ChatMessage
+                  key={message.id}
+                  role={message.role}
+                  content={message.content}
+                  timestamp={new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  isLoading={isLoading && message === messages[messages.length - 1]}
+                />
               ))
-            )}
-
-            {/* Loading State */}
-            {isLoading && (
-              <div className="flex items-start max-w-4xl mx-auto">
-                <div className="flex-shrink-0 mr-3 sm:mr-5">
-                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-primary/10 ring-3 ring-primary/20 flex items-center justify-center">
-                    <div className="animate-spin h-4 w-4 sm:h-5 sm:w-5 border-2 border-primary/30 border-t-primary rounded-full" />
-                  </div>
-                </div>
-                <div className="flex-1">
-                  <div className="bg-card rounded-2xl p-4 sm:p-5 shadow-sm">
-                    <div className="flex items-center space-x-4">
-                      <div className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full bg-primary/40 animate-bounce" />
-                      <div className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full bg-primary/40 animate-bounce [animation-delay:0.2s]" />
-                      <div className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full bg-primary/40 animate-bounce [animation-delay:0.4s]" />
-                    </div>
-                  </div>
-                </div>
-              </div>
             )}
           </div>
 
@@ -601,8 +437,8 @@ export default function ChatPage() {
           <div className="border-t border-border bg-background/95 backdrop-blur-xl sticky bottom-0">
             <div className="max-w-[85ch] mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
               <ChatInput
-                onSendMessage={handleSendMessage}
-                disabled={isLoading}
+                onSend={handleSendMessage}
+                isLoading={isLoading}
                 placeholder={
                   crustdataApiKey
                     ? "Ask anything about Crustdata APIs..."

@@ -18,8 +18,7 @@ export async function GET(
     const { id } = await params;
     const session = await getServerSession(authOptions);
 
-    // @ts-expect-error - is_admin is added by our auth configuration
-    if (!session?.user?.is_admin) {
+    if (!session?.user?.isAdmin) {
       return NextResponse.json(
         { error: 'Unauthorized - Admin access required' },
         { status: 401 }
@@ -65,8 +64,7 @@ export async function DELETE(
     const { id } = await params;
     const session = await getServerSession(authOptions);
 
-    // @ts-expect-error - is_admin is added by our auth configuration
-    if (!session?.user?.is_admin) {
+    if (!session?.user?.isAdmin) {
       return NextResponse.json(
         { error: 'Unauthorized - Admin access required' },
         { status: 401 }
@@ -107,8 +105,7 @@ export async function PATCH(
     const { id } = await params;
     const session = await getServerSession(authOptions);
 
-    // @ts-expect-error - is_admin is added by our auth configuration
-    if (!session?.user?.is_admin) {
+    if (!session?.user?.isAdmin) {
       return NextResponse.json(
         { error: 'Unauthorized - Admin access required' },
         { status: 401 }
