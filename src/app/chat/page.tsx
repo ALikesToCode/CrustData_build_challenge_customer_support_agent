@@ -1,19 +1,34 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, ComponentPropsWithoutRef } from 'react';
 import { ChatInput } from '@/components/chat';
 import { ApiKeyInput } from '@/components/ApiKeyInput';
 import { Button } from '@/components/ui/button';
 import ReactMarkdown from 'react-markdown';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import type { Components } from 'react-markdown';
+import type { Node } from 'unist';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import { chatService } from '@/services/chat';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { useToast } from '@/components/ui/use-toast';
 import Navbar from '@/components/Navbar';
-import type { Components } from 'react-markdown';
+
+type BaseProps = {
+  node?: Node;
+  children?: React.ReactNode;
+};
+
+type CodeProps = BaseProps & ComponentPropsWithoutRef<'code'>;
+type HeadingProps = BaseProps & ComponentPropsWithoutRef<'h1'>;
+type ParagraphProps = BaseProps & ComponentPropsWithoutRef<'p'>;
+type ListProps = BaseProps & ComponentPropsWithoutRef<'ul'>;
+type ListItemProps = BaseProps & ComponentPropsWithoutRef<'li'>;
+type BlockquoteProps = BaseProps & ComponentPropsWithoutRef<'blockquote'>;
+type AnchorProps = BaseProps & ComponentPropsWithoutRef<'a'>;
+type HrProps = BaseProps & ComponentPropsWithoutRef<'hr'>;
+type TableProps = BaseProps & ComponentPropsWithoutRef<'table'>;
+type TableCellProps = BaseProps & ComponentPropsWithoutRef<'td'>;
 
 interface Message {
   id: string;
@@ -29,32 +44,6 @@ interface Chat {
 }
 
 const DEFAULT_CHAT_TITLE = 'New Conversation';
-
-// Create a custom theme based on oneDark with modified background
-const customTheme = {
-  ...oneDark,
-  'pre[class*="language-"]': {
-    ...oneDark['pre[class*="language-"]'],
-    background: 'rgb(51, 65, 85)',
-    backgroundColor: 'rgb(51, 65, 85)',
-  },
-  'code[class*="language-"]': {
-    ...oneDark['code[class*="language-"]'],
-    background: 'rgb(51, 65, 85)',
-    backgroundColor: 'rgb(51, 65, 85)',
-  },
-  'pre > code[class*="language-"]': {
-    ...oneDark['pre > code[class*="language-"]'],
-    background: 'rgb(51, 65, 85)',
-    backgroundColor: 'rgb(51, 65, 85)',
-  },
-};
-
-interface MarkdownProps {
-  className?: string;
-  children?: React.ReactNode;
-  [key: string]: any;
-}
 
 export default function ChatPage() {
   const { toast } = useToast();
@@ -284,7 +273,7 @@ export default function ChatPage() {
 
   // Memoized components configuration
   const components = useMemo<Components>(() => ({
-    code(props: MarkdownProps) {
+    code(props: CodeProps) {
       const { className, children } = props;
       const match = /language-(\w+)/.exec(className || '');
       const isInline = !match;
@@ -311,64 +300,52 @@ export default function ChatPage() {
         </div>
       );
     },
-    h1: ({ children }) => (
-      <h1 className="text-2xl font-bold tracking-tight mt-6 mb-4 first:mt-0">
-        {children}
-      </h1>
-    ),
-    h2: ({ children }) => (
-      <h2 className="text-xl font-semibold tracking-tight mt-6 mb-3">
-        {children}
-      </h2>
-    ),
-    h3: ({ children }) => (
-      <h3 className="text-lg font-semibold tracking-tight mt-6 mb-3">
-        {children}
-      </h3>
-    ),
-    h4: ({ children }) => (
-      <h4 className="text-base font-semibold tracking-tight mt-4 mb-2">
-        {children}
-      </h4>
-    ),
-    p: ({ children, ...props }: MarkdownProps) => (
-      <p className="mb-4 last:mb-0 leading-7" {...props}>{children}</p>
-    ),
-    ul: ({ children, ...props }: MarkdownProps) => (
-      <ul className="mb-4 ml-6 list-disc space-y-2" {...props}>{children}</ul>
-    ),
-    ol: ({ children, ...props }: MarkdownProps) => (
-      <ol className="mb-4 ml-6 list-decimal space-y-2" {...props}>{children}</ol>
-    ),
-    li: ({ children, ...props }: MarkdownProps) => (
-      <li className="leading-7" {...props}>{children}</li>
-    ),
-    blockquote: ({ children, ...props }: MarkdownProps) => (
-      <blockquote className="mt-6 border-l-2 border-slate-300 pl-6 italic" {...props}>{children}</blockquote>
-    ),
-    a: ({ href, children, ...props }: MarkdownProps & { href?: string }) => (
-      <a href={href} className="text-primary hover:underline" target="_blank" rel="noopener noreferrer" {...props}>
-        {children}
-      </a>
-    ),
-    hr: () => <hr className="my-6 border-border" />,
-    table: ({ children }) => (
-      <div className="my-4 w-full overflow-y-auto">
-        <table className="w-full border-collapse border border-border">
-          {children}
-        </table>
-      </div>
-    ),
-    th: ({ children }) => (
-      <th className="border border-border bg-muted px-4 py-2 text-left font-semibold">
-        {children}
-      </th>
-    ),
-    td: ({ children }) => (
-      <td className="border border-border px-4 py-2">
-        {children}
-      </td>
-    ),
+    h1(props: HeadingProps) {
+      return <h1 className="text-2xl font-bold tracking-tight mt-6 mb-4 first:mt-0" {...props} />;
+    },
+    h2(props: HeadingProps) {
+      return <h2 className="text-xl font-semibold tracking-tight mt-6 mb-3" {...props} />;
+    },
+    h3(props: HeadingProps) {
+      return <h3 className="text-lg font-semibold tracking-tight mt-6 mb-3" {...props} />;
+    },
+    h4(props: HeadingProps) {
+      return <h4 className="text-base font-semibold tracking-tight mt-4 mb-2" {...props} />;
+    },
+    p(props: ParagraphProps) {
+      return <p className="mb-4 last:mb-0 leading-7" {...props} />;
+    },
+    ul(props: ListProps) {
+      return <ul className="mb-4 ml-6 list-disc space-y-2" {...props} />;
+    },
+    ol(props: ListProps) {
+      return <ol className="mb-4 ml-6 list-decimal space-y-2" {...props} />;
+    },
+    li(props: ListItemProps) {
+      return <li className="leading-7" {...props} />;
+    },
+    blockquote(props: BlockquoteProps) {
+      return <blockquote className="mt-6 border-l-2 border-slate-300 pl-6 italic" {...props} />;
+    },
+    a(props: AnchorProps) {
+      return <a className="text-primary hover:underline" target="_blank" rel="noopener noreferrer" {...props} />;
+    },
+    hr(props: HrProps) {
+      return <hr className="my-6 border-border" {...props} />;
+    },
+    table(props: TableProps) {
+      return (
+        <div className="my-4 w-full overflow-y-auto">
+          <table className="w-full border-collapse border border-border" {...props} />
+        </div>
+      );
+    },
+    th(props: TableCellProps) {
+      return <th className="border border-border bg-muted px-4 py-2 text-left font-semibold" {...props} />;
+    },
+    td(props: TableCellProps) {
+      return <td className="border border-border px-4 py-2" {...props} />;
+    }
   }), []);
 
   return (
@@ -567,35 +544,7 @@ export default function ChatPage() {
                           <ReactMarkdown
                             remarkPlugins={[remarkGfm]}
                             rehypePlugins={[rehypeRaw]}
-                            components={{
-                              code(props: MarkdownProps) {
-                                const { className, children } = props;
-                                const match = /language-(\w+)/.exec(className || '');
-                                const isInline = !match;
-                                
-                                if (isInline) {
-                                  return (
-                                    <code className="px-1.5 py-0.5 rounded-md bg-slate-700/30 text-sm font-mono" {...props}>
-                                      {children}
-                                    </code>
-                                  );
-                                }
-
-                                const language = match ? match[1] : '';
-                                return (
-                                  <div className="relative rounded-lg my-4 overflow-hidden bg-slate-700">
-                                    <div className="absolute right-2 top-2 text-xs text-slate-400">
-                                      {language}
-                                    </div>
-                                    <pre className="overflow-x-auto p-4 text-sm">
-                                      <code className={className} {...props}>
-                                        {children}
-                                      </code>
-                                    </pre>
-                                  </div>
-                                );
-                              }
-                            }}
+                            components={components}
                           >
                             {message.content}
                           </ReactMarkdown>
