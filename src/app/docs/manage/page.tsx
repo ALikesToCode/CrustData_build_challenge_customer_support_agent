@@ -14,6 +14,8 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import Image from 'next/image';
+import type { Components, ExtraProps } from 'react-markdown';
+import type { HTMLAttributes, ImgHTMLAttributes, ComponentType, ClassAttributes } from 'react';
 
 // Import languages for syntax highlighting
 import typescript from 'react-syntax-highlighter/dist/cjs/languages/prism/typescript';
@@ -29,36 +31,48 @@ SyntaxHighlighter.registerLanguage('python', python);
 SyntaxHighlighter.registerLanguage('bash', bash);
 SyntaxHighlighter.registerLanguage('json', json);
 
-interface CodeProps {
+interface CodeComponentProps extends HTMLAttributes<HTMLElement>, ExtraProps {
   inline?: boolean;
   className?: string;
-  children: React.ReactNode;
-  [key: string]: unknown;
 }
 
-interface MarkdownProps {
-  children?: React.ReactNode;
+interface MarkdownComponentProps extends HTMLAttributes<HTMLElement>, ExtraProps {
   className?: string;
-  [key: string]: unknown;
 }
 
-// Custom components for ReactMarkdown
-const components = {
-  code({ inline, className, children, ...props }: CodeProps) {
+type MarkdownImageProps = ClassAttributes<HTMLImageElement> & ImgHTMLAttributes<HTMLImageElement> & ExtraProps;
+
+const MarkdownImage: ComponentType<MarkdownImageProps> = ({ src, alt }) => {
+  if (!src) return null;
+
+  return (
+    <Image 
+      src={src}
+      alt={alt || ''}
+      width={800}
+      height={600}
+      className="rounded-lg shadow-md my-4 max-w-full h-auto"
+    />
+  );
+};
+
+const components: Components = {
+  code: function Code({ inline, className, children, ...props }: CodeComponentProps) {
     const match = /language-(\w+)/.exec(className || '');
     const language = match ? match[1] : '';
     
     return !inline && match ? (
       <SyntaxHighlighter
+        // @ts-expect-error - Type mismatch with style is a known issue
         style={oneDark}
         language={language}
         PreTag="div"
-        {...props}
         customStyle={{
           margin: '1.5em 0',
           borderRadius: '0.5rem',
           padding: '1rem',
         }}
+        {...props}
       >
         {String(children).replace(/\n$/, '')}
       </SyntaxHighlighter>
@@ -68,41 +82,30 @@ const components = {
       </code>
     );
   },
-  // Add custom styling for other elements
-  table({ children }: MarkdownProps) {
+  table: function Table({ children, ...props }: MarkdownComponentProps) {
     return (
       <div className="my-6 w-full overflow-x-auto">
-        <table className="w-full border-collapse border border-slate-200 dark:border-slate-700">
+        <table className="w-full border-collapse border border-slate-200 dark:border-slate-700" {...props}>
           {children}
         </table>
       </div>
     );
   },
-  th({ children }: MarkdownProps) {
+  th: function TableHeader({ children, ...props }: MarkdownComponentProps) {
     return (
-      <th className="border border-slate-200 dark:border-slate-700 px-4 py-2 text-left font-semibold bg-slate-50 dark:bg-slate-800">
+      <th className="border border-slate-200 dark:border-slate-700 px-4 py-2 text-left font-semibold bg-slate-50 dark:bg-slate-800" {...props}>
         {children}
       </th>
     );
   },
-  td({ children }: MarkdownProps) {
+  td: function TableCell({ children, ...props }: MarkdownComponentProps) {
     return (
-      <td className="border border-slate-200 dark:border-slate-700 px-4 py-2">
+      <td className="border border-slate-200 dark:border-slate-700 px-4 py-2" {...props}>
         {children}
       </td>
     );
   },
-  img({ src, alt }) {
-    return (
-      <Image 
-        src={src || ''} 
-        alt={alt || ''} 
-        width={800}
-        height={600}
-        className="rounded-lg shadow-md my-4 max-w-full h-auto"
-      />
-    );
-  },
+  img: MarkdownImage,
 };
 
 interface Doc {
@@ -479,8 +482,8 @@ export default function ManageDocsPage() {
                           title: createDocData.title || selectedDoc.title,
                           content: createDocData.content || selectedDoc.content,
                         }) : undefined}
-                        disabled={isCreatingDoc || (selectedDoc && processingDocs.has(selectedDoc.id)) || 
-                          (selectedDoc && createDocData.title === selectedDoc.title && createDocData.content === selectedDoc.content)}
+                        disabled={!!(isCreatingDoc || (selectedDoc && processingDocs.has(selectedDoc.id)) || 
+                          (selectedDoc && createDocData.title === selectedDoc.title && createDocData.content === selectedDoc.content))}
                         className={`inline-flex items-center px-4 py-2 text-sm font-semibold text-white rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${
                           selectedDoc && createDocData.title === selectedDoc.title && createDocData.content === selectedDoc.content
                             ? 'bg-slate-400 hover:bg-slate-500'
