@@ -20,6 +20,8 @@ interface AuthContextType {
   error: Error | null;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  register: (email: string, name: string, password: string) => Promise<void>;
+  isRegistrationEnabled: boolean;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -29,12 +31,15 @@ const AuthContext = createContext<AuthContextType>({
   error: null,
   login: async () => {},
   logout: async () => {},
+  register: async () => {},
+  isRegistrationEnabled: false,
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { data: session, status } = useSession();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isRegistrationEnabled] = useState(process.env.NEXT_PUBLIC_ALLOW_REGISTRATION === 'true');
 
   useEffect(() => {
     if (status === 'loading') {
@@ -59,6 +64,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await signOut({ callbackUrl: '/' });
   };
 
+  const register = async (email: string, name: string, password: string) => {
+    try {
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email, name, password }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.message || 'Registration failed');
+      }
+    } catch (error) {
+      throw error instanceof Error ? error : new Error('Registration failed');
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -68,6 +92,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         error: null,
         login: async () => {},
         logout,
+        register,
+        isRegistrationEnabled,
       }}
     >
       {children}
