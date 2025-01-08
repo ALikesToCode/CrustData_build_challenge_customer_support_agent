@@ -6,25 +6,35 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
-
-interface Message {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  created_at: string;
-}
+import type { ComponentPropsWithoutRef } from 'react';
 
 interface ChatMessagesProps {
   messages: Message[];
   isLoading: boolean;
 }
 
-interface CodeProps {
-  inline?: boolean;
-  className?: string;
-  children: React.ReactNode;
-  [key: string]: unknown;
-}
+const Code = (props: ComponentPropsWithoutRef<'code'> & { inline?: boolean }) => {
+  const { inline, className, children, ...rest } = props;
+  const match = /language-(\w+)/.exec(className || '');
+
+  return !inline && match ? (
+    <SyntaxHighlighter
+      style={oneDark}
+      language={match[1]}
+      PreTag="div"
+      className="rounded-lg my-3 text-[13px] sm:text-sm shadow-sm"
+    >
+      {String(children).replace(/\n$/, '')}
+    </SyntaxHighlighter>
+  ) : (
+    <code 
+      className={`${className} font-mono text-[13px] sm:text-sm bg-background-secondary text-text-primary px-1.5 py-0.5 rounded`}
+      {...rest}
+    >
+      {children}
+    </code>
+  );
+};
 
 export default function ChatMessages({ messages, isLoading }: ChatMessagesProps) {
   const { resolvedTheme } = useTheme();
@@ -62,30 +72,7 @@ export default function ChatMessages({ messages, isLoading }: ChatMessagesProps)
             >
               <ReactMarkdown
                 components={{
-                  code({ inline, className, children, ...props }: CodeProps) {
-                    const match = /language-(\w+)/.exec(className || '');
-                    return !inline && match ? (
-                      <SyntaxHighlighter
-                        style={oneDark}
-                        language={match[1]}
-                        PreTag="div"
-                        className="rounded-lg my-3 text-[13px] sm:text-sm shadow-sm"
-                        {...props}
-                      >
-                        {String(children).replace(/\n$/, '')}
-                      </SyntaxHighlighter>
-                    ) : (
-                      <code className={`${className} font-mono text-[13px] sm:text-sm ${
-                        message.role === 'user'
-                          ? 'bg-primary-500/20 text-white'
-                          : isDarkTheme
-                            ? 'bg-background-secondary text-text-primary'
-                            : 'bg-background-secondary text-text-primary'
-                      } px-1.5 py-0.5 rounded`} {...props}>
-                        {children}
-                      </code>
-                    );
-                  },
+                  code: Code,
                   p: ({ children }) => (
                     <p className={`mb-3 last:mb-0 text-[15px] sm:text-base leading-relaxed ${
                       message.role === 'user' ? 'text-white' : ''
