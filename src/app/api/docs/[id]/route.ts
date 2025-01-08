@@ -14,7 +14,10 @@ interface DocCache {
 const docCache: Record<string, DocCache> = {};
 const CACHE_DURATION = 60000; // 1 minute in milliseconds
 
-export const GET = async (request: Request, { params }) => {
+export const GET = async (
+  request: Request,
+  { params }: { params: { id: string } }
+) => {
   try {
     const { id } = params;
 
@@ -85,7 +88,10 @@ export const GET = async (request: Request, { params }) => {
   }
 };
 
-export const DELETE = async (request: Request, { params }) => {
+export const DELETE = async (
+  request: Request,
+  { params }: { params: { id: string } }
+) => {
   try {
     const session = await getServerSession(authOptions);
     
