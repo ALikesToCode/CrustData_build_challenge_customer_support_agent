@@ -10,9 +10,8 @@ import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import SyntaxHighlighter from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/cjs/styles/prism';
-import { Components, ExtraProps } from 'react-markdown';
+import { Components } from 'react-markdown';
 import { ComponentProps } from 'react';
-import { JSX } from 'react';
 
 interface WikiProps {
   className?: string;
