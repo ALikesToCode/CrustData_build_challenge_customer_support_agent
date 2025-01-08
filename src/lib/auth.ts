@@ -71,11 +71,14 @@ export const authOptions: NextAuthOptions = {
       return token;
     },
     async session({ session, token }) {
-      if (session.user) {
-        (session as Session).user.isAdmin = token.isAdmin || false;
-        (session as Session).user.id = token.id || '';
-      }
-      return session;
+      return {
+        ...session,
+        user: {
+          ...session.user,
+          id: token.id as string,
+          isAdmin: token.isAdmin as boolean,
+        }
+      };
     }
   },
   session: {
