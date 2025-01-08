@@ -10,6 +10,9 @@ import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import SyntaxHighlighter from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/cjs/styles/prism';
+import { Components, ExtraProps } from 'react-markdown';
+import { ComponentProps } from 'react';
+import { JSX } from 'react';
 
 interface WikiProps {
   className?: string;
@@ -20,6 +23,19 @@ interface DocPage {
   path: string;
   filename: string;
 }
+
+type ComponentType = 'code' | 'a' | 'table';
+
+type BaseMarkdownProps<T extends ComponentType> = Omit<ComponentProps<T>, 'ref'> & {
+  children?: React.ReactNode;
+  className?: string;
+};
+
+type MarkdownProps<T extends ComponentType> = BaseMarkdownProps<T> & {
+  inline?: T extends 'code' ? boolean : never;
+  className?: string;
+  node?: unknown;
+};
 
 export const Wiki: React.FC<WikiProps> = ({ className = '' }) => {
   const [pages, setPages] = useState<DocPage[]>([]);
@@ -88,35 +104,36 @@ export const Wiki: React.FC<WikiProps> = ({ className = '' }) => {
     }
   };
 
-  const components = {
-    code({ inline, className, children, ...props }) {
+  const components: Partial<Components> = {
+    code: function Code({ inline, className, children, ...rest }: MarkdownProps<'code'>) {
       const match = /language-(\w+)/.exec(className || '');
       return !inline && match ? (
         <SyntaxHighlighter
+          // @ts-expect-error style prop type mismatch in SyntaxHighlighter
           style={oneDark}
           language={match[1]}
           PreTag="div"
-          {...props}
+          {...rest}
         >
           {String(children).replace(/\n$/, '')}
         </SyntaxHighlighter>
       ) : (
-        <code className={className} {...props}>
+        <code className={className} {...rest}>
           {children}
         </code>
       );
     },
-    a({ children, href, ...props }) {
+    a: function Link({ href, children, ...rest }: MarkdownProps<'a'>) {
       return (
-        <Link href={href || '#'} {...props}>
+        <Link href={href || '#'} {...rest}>
           {children}
         </Link>
       );
     },
-    table({ children, ...props }) {
+    table: function Table({ children, ...rest }: MarkdownProps<'table'>) {
       return (
         <div className="overflow-x-auto">
-          <table {...props}>{children}</table>
+          <table {...rest}>{children}</table>
         </div>
       );
     }
@@ -140,7 +157,7 @@ export const Wiki: React.FC<WikiProps> = ({ className = '' }) => {
             </li>
           ))}
         </ul>
-        {user?.is_admin && (
+        {user?.isAdmin && (
           <div className="mt-4 space-y-2">
             <button
               onClick={() => router.push('/docs/new')}
@@ -195,7 +212,7 @@ export const Wiki: React.FC<WikiProps> = ({ className = '' }) => {
           </div>
         ) : (
           <div className="prose dark:prose-invert max-w-none">
-            {user?.is_admin && (
+            {user?.isAdmin && (
               <div className="flex justify-end mb-4">
                 <button
                   onClick={() => setIsEditing(true)}
