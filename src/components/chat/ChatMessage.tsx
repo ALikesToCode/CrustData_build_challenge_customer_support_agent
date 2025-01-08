@@ -5,6 +5,8 @@ import ReactMarkdown from 'react-markdown';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import Image from 'next/image';
+import { ComponentPropsWithoutRef, ReactNode } from 'react';
+import type { SyntaxHighlighterProps } from 'react-syntax-highlighter';
 
 // Create a custom theme based on oneDark with modified background
 const customTheme = {
@@ -24,7 +26,7 @@ const customTheme = {
     background: 'rgb(51, 65, 85)', // slate-700 color
     backgroundColor: 'rgb(51, 65, 85)', // slate-700 color
   },
-};
+} as const;
 
 interface ChatMessageProps {
   role: 'user' | 'assistant';
@@ -34,12 +36,50 @@ interface ChatMessageProps {
   name?: string;
 }
 
-interface CodeProps {
+type CodeProps = {
   inline?: boolean;
   className?: string;
-  children: React.ReactNode;
-  [key: string]: boolean | string | React.ReactNode | undefined;
-}
+  children?: ReactNode;
+} & ComponentPropsWithoutRef<'code'>;
+
+const Code = ({ inline, className, children = '', ...props }: CodeProps) => {
+  const match = /language-(\w+)/.exec(className || '');
+  const syntaxProps: Partial<SyntaxHighlighterProps> = {
+    style: customTheme,
+    language: match ? match[1] : undefined,
+    PreTag: "div",
+    customStyle: {
+      margin: 0,
+      padding: '1rem',
+      background: 'rgb(51, 65, 85)', // slate-700 color
+    }
+  };
+
+  return !inline && match ? (
+    <div className="relative group">
+      <div className="absolute -right-10 top-2 opacity-0 group-hover:opacity-100 transition-opacity">
+        <button
+          onClick={() => navigator.clipboard.writeText(String(children))}
+          className="p-2 rounded-lg hover:bg-slate-700/50 text-slate-400 hover:text-slate-300 transition-colors"
+          title="Copy code"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+        </button>
+      </div>
+      <div className="rounded-lg border border-slate-700/30 overflow-hidden">
+        <SyntaxHighlighter {...syntaxProps}>
+          {String(children).replace(/\n$/, '')}
+        </SyntaxHighlighter>
+      </div>
+    </div>
+  ) : (
+    <code className={`${className} px-1.5 py-0.5 rounded bg-slate-700/30 text-sm font-mono`} {...props}>
+      {children}
+    </code>
+  );
+};
 
 export function ChatMessage({ role, content, isLoading, avatar, name }: ChatMessageProps) {
   const displayName = name || (role === 'user' ? 'You' : 'Assistant');
@@ -94,43 +134,10 @@ export function ChatMessage({ role, content, isLoading, avatar, name }: ChatMess
           <div className="prose prose-slate dark:prose-invert max-w-none break-words">
             <ReactMarkdown
               components={{
-                code({ inline, className, children, ...props }: CodeProps) {
-                  const match = /language-(\w+)/.exec(className || '');
-                  return !inline && match ? (
-                    <div className="relative group">
-                      <div className="absolute -right-10 top-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button
-                          onClick={() => navigator.clipboard.writeText(String(children))}
-                          className="p-2 rounded-lg hover:bg-slate-700/50 text-slate-400 hover:text-slate-300 transition-colors"
-                          title="Copy code"
-                        >
-                          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                          </svg>
-                        </button>
-                      </div>
-                      <div className="rounded-lg border border-slate-700/30 overflow-hidden">
-                        <SyntaxHighlighter
-                          style={customTheme}
-                          language={match[1]}
-                          PreTag="div"
-                          customStyle={{
-                            margin: 0,
-                            padding: '1rem',
-                            background: 'rgb(51, 65, 85)', // slate-700 color
-                          }}
-                          {...props}
-                        >
-                          {String(children).replace(/\n$/, '')}
-                        </SyntaxHighlighter>
-                      </div>
-                    </div>
-                  ) : (
-                    <code className={`${className} px-1.5 py-0.5 rounded bg-slate-700/30 text-sm font-mono`} {...props}>
-                      {children}
-                    </code>
-                  );
-                },
+                code: (props) => {
+                  if (!props.children) return null;
+                  return <Code {...props} />;
+                }
               }}
             >
               {content}
