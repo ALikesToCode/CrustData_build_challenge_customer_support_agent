@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
@@ -11,6 +11,7 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import Navbar from '@/components/Navbar';
+import type { DetailedHTMLProps, HTMLAttributes } from 'react';
 
 interface Doc {
   id: string;
@@ -21,13 +22,19 @@ interface Doc {
   updated_at: string;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const components: any = {
-  code({ className, children, ...props }: any) {
+type ComponentType<T> = DetailedHTMLProps<HTMLAttributes<T>, T>;
+
+interface CodeComponentProps extends ComponentType<HTMLElement> {
+  inline?: boolean;
+  className?: string;
+}
+
+const components: Partial<Components> = {
+  code: ({ className, children, ...props }: CodeComponentProps) => {
     const match = /language-(\w+)/.exec(className || '');
     const content = String(children).replace(/\n$/, '');
 
-    if (!match) {
+    if (!match || props.inline) {
       return (
         <code className={`${className} bg-muted px-1.5 py-0.5 rounded`} {...props}>
           {content}
@@ -54,107 +61,58 @@ const components: any = {
       </div>
     );
   },
-  h1({ children, ...props }: any) {
-    return (
-      <h1 className="text-3xl font-bold tracking-tight mt-8 mb-4 first:mt-0" {...props}>
-        {children}
-      </h1>
-    );
+  h1(props: ComponentType<HTMLHeadingElement>) {
+    return <h1 className="text-3xl font-bold tracking-tight mt-8 mb-4 first:mt-0" {...props} />;
   },
-  h2({ children, ...props }: any) {
-    return (
-      <h2 className="text-2xl font-semibold tracking-tight mt-8 mb-4" {...props}>
-        {children}
-      </h2>
-    );
+  h2(props: ComponentType<HTMLHeadingElement>) {
+    return <h2 className="text-2xl font-semibold tracking-tight mt-8 mb-4" {...props} />;
   },
-  h3({ children, ...props }: any) {
-    return (
-      <h3 className="text-xl font-semibold tracking-tight mt-8 mb-4" {...props}>
-        {children}
-      </h3>
-    );
+  h3(props: ComponentType<HTMLHeadingElement>) {
+    return <h3 className="text-xl font-semibold tracking-tight mt-8 mb-4" {...props} />;
   },
-  h4({ children, ...props }: any) {
-    return (
-      <h4 className="text-lg font-semibold tracking-tight mt-6 mb-3" {...props}>
-        {children}
-      </h4>
-    );
+  h4(props: ComponentType<HTMLHeadingElement>) {
+    return <h4 className="text-lg font-semibold tracking-tight mt-6 mb-3" {...props} />;
   },
-  p({ children, ...props }: any) {
-    return (
-      <p className="leading-7 [&:not(:first-child)]:mt-6" {...props}>
-        {children}
-      </p>
-    );
+  p(props: ComponentType<HTMLParagraphElement>) {
+    return <p className="leading-7 [&:not(:first-child)]:mt-6" {...props} />;
   },
-  ul({ children, ...props }: any) {
-    return (
-      <ul className="my-6 ml-6 list-disc [&>li]:mt-2" {...props}>
-        {children}
-      </ul>
-    );
+  ul(props: ComponentType<HTMLUListElement>) {
+    return <ul className="my-6 ml-6 list-disc [&>li]:mt-2" {...props} />;
   },
-  ol({ children, ...props }: any) {
-    return (
-      <ol className="my-6 ml-6 list-decimal [&>li]:mt-2" {...props}>
-        {children}
-      </ol>
-    );
+  ol(props: ComponentType<HTMLOListElement>) {
+    return <ol className="my-6 ml-6 list-decimal [&>li]:mt-2" {...props} />;
   },
-  li({ children, ...props }: any) {
-    return (
-      <li className="leading-7" {...props}>
-        {children}
-      </li>
-    );
+  li(props: ComponentType<HTMLLIElement>) {
+    return <li className="leading-7" {...props} />;
   },
-  blockquote({ children, ...props }: any) {
-    return (
-      <blockquote className="mt-6 border-l-2 border-primary pl-6 italic" {...props}>
-        {children}
-      </blockquote>
-    );
+  blockquote(props: ComponentType<HTMLQuoteElement>) {
+    return <blockquote className="mt-6 border-l-2 border-primary pl-6 italic" {...props} />;
   },
-  a({ href, children, ...props }: any) {
+  a(props: ComponentType<HTMLAnchorElement>) {
     return (
       <a 
-        href={href}
         className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
         target="_blank"
         rel="noopener noreferrer"
         {...props}
-      >
-        {children}
-      </a>
+      />
     );
   },
-  hr(props: any) {
+  hr(props: ComponentType<HTMLHRElement>) {
     return <hr className="my-8 border-border" {...props} />;
   },
-  table({ children, ...props }: any) {
+  table(props: ComponentType<HTMLTableElement>) {
     return (
       <div className="my-6 w-full overflow-y-auto">
-        <table className="w-full border-collapse border border-border" {...props}>
-          {children}
-        </table>
+        <table className="w-full border-collapse border border-border" {...props} />
       </div>
     );
   },
-  th({ children, ...props }: any) {
-    return (
-      <th className="border border-border bg-muted px-4 py-2 text-left font-semibold" {...props}>
-        {children}
-      </th>
-    );
+  th(props: ComponentType<HTMLTableCellElement>) {
+    return <th className="border border-border bg-muted px-4 py-2 text-left font-semibold" {...props} />;
   },
-  td({ children, ...props }: any) {
-    return (
-      <td className="border border-border px-4 py-2" {...props}>
-        {children}
-      </td>
-    );
+  td(props: ComponentType<HTMLTableCellElement>) {
+    return <td className="border border-border px-4 py-2" {...props} />;
   },
 };
 
