@@ -1,7 +1,10 @@
 'use client';
-
 import { useState } from 'react';
-import { ChatInputProps } from '@/types';
+
+interface ChatInputProps {
+  onSendMessage: (message: string) => void;
+  disabled?: boolean;
+}
 
 export default function ChatInput({ onSendMessage, disabled }: ChatInputProps) {
   const [message, setMessage] = useState('');
