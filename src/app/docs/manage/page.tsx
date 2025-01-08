@@ -36,6 +36,12 @@ interface CodeProps {
   [key: string]: unknown;
 }
 
+interface MarkdownProps {
+  children?: React.ReactNode;
+  className?: string;
+  [key: string]: unknown;
+}
+
 // Custom components for ReactMarkdown
 const components = {
   code({ inline, className, children, ...props }: CodeProps) {
@@ -63,7 +69,7 @@ const components = {
     );
   },
   // Add custom styling for other elements
-  table({ children }) {
+  table({ children }: MarkdownProps) {
     return (
       <div className="my-6 w-full overflow-x-auto">
         <table className="w-full border-collapse border border-slate-200 dark:border-slate-700">
@@ -72,14 +78,14 @@ const components = {
       </div>
     );
   },
-  th({ children }) {
+  th({ children }: MarkdownProps) {
     return (
-      <th className="border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-2 text-left">
+      <th className="border border-slate-200 dark:border-slate-700 px-4 py-2 text-left font-semibold bg-slate-50 dark:bg-slate-800">
         {children}
       </th>
     );
   },
-  td({ children }) {
+  td({ children }: MarkdownProps) {
     return (
       <td className="border border-slate-200 dark:border-slate-700 px-4 py-2">
         {children}
