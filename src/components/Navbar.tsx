@@ -162,10 +162,10 @@ export default function Navbar() {
                       className="flex items-center gap-2 px-2 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 rounded-md"
                     >
                       <div className="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900 flex items-center justify-center text-primary-700 dark:text-primary-300">
-                        {user.email.charAt(0).toUpperCase()}
+                        {user?.email ? user.email.charAt(0).toUpperCase() : '?'}
                       </div>
                       <div className="text-left">
-                        <div className="font-medium truncate max-w-[150px]">{user.email}</div>
+                        <div className="font-medium truncate max-w-[150px]">{user?.email || 'Anonymous'}</div>
                         <div className="text-xs text-slate-500 dark:text-slate-400">
                           {user.isAdmin ? 'Administrator' : 'User'}
                         </div>
@@ -249,11 +249,11 @@ export default function Navbar() {
                 <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-700">
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900 flex items-center justify-center text-primary-700 dark:text-primary-300">
-                      {user.email.charAt(0).toUpperCase()}
+                      {user?.email ? user.email.charAt(0).toUpperCase() : '?'}
                     </div>
                     <div>
                       <div className="font-medium text-sm text-slate-900 dark:text-white truncate max-w-[200px]">
-                        {user.email}
+                        {user?.email || 'Anonymous'}
                       </div>
                       <div className="text-xs text-slate-500 dark:text-slate-400">
                         {user.isAdmin ? 'Administrator' : 'User'}
