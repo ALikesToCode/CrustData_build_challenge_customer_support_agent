@@ -1,5 +1,4 @@
 /* eslint-disable */
-// @ts-nocheck
 import { NextResponse } from 'next/server';
 import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs';
 import { cookies } from 'next/headers';
@@ -15,19 +14,12 @@ interface DocCache {
 const docCache: Record<string, DocCache> = {};
 const CACHE_DURATION = 60000; // 1 minute in milliseconds
 
-type RouteParams = {
-  params: {
-    id: string;
-  };
-  searchParams: { [key: string]: string | string[] | undefined };
-};
-
 export async function GET(
   request: Request,
-  context: RouteParams
+  { params }: { params: { id: string } }
 ) {
   try {
-    const { id } = context.params;
+    const { id } = params;
 
     // Check cache first
     const now = Date.now();
@@ -98,7 +90,7 @@ export async function GET(
 
 export async function DELETE(
   request: Request,
-  context: RouteParams
+  { params }: { params: { id: string } }
 ) {
   try {
     const session = await getServerSession(authOptions);
@@ -110,7 +102,7 @@ export async function DELETE(
       );
     }
 
-    const { id } = context.params;
+    const { id } = params;
     const supabase = createRouteHandlerClient({ cookies });
 
     // Delete the doc
