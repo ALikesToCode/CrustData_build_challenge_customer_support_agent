@@ -15,12 +15,19 @@ interface DocCache {
 const docCache: Record<string, DocCache> = {};
 const CACHE_DURATION = 60000; // 1 minute in milliseconds
 
+type RouteParams = {
+  params: {
+    id: string;
+  };
+  searchParams: { [key: string]: string | string[] | undefined };
+};
+
 export async function GET(
   request: Request,
-  { params }: { params: { id: string } }
+  context: RouteParams
 ) {
   try {
-    const { id } = params;
+    const { id } = context.params;
 
     // Check cache first
     const now = Date.now();
@@ -91,7 +98,7 @@ export async function GET(
 
 export async function DELETE(
   request: Request,
-  { params }: { params: { id: string } }
+  context: RouteParams
 ) {
   try {
     const session = await getServerSession(authOptions);
@@ -103,7 +110,7 @@ export async function DELETE(
       );
     }
 
-    const { id } = params;
+    const { id } = context.params;
     const supabase = createRouteHandlerClient({ cookies });
 
     // Delete the doc
