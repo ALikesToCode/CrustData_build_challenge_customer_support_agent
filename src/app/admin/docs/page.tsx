@@ -27,6 +27,7 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
 import { useRouter } from 'next/navigation';
 import { useSession, signIn } from 'next-auth/react';
+import type { Components } from 'react-markdown'
 
 // Import languages for syntax highlighting
 import bash from 'react-syntax-highlighter/dist/cjs/languages/prism/bash';
@@ -95,13 +96,6 @@ function SortableItem({ id, file, isSelected, onSelect }: SortableItemProps) {
       </button>
     </div>
   );
-}
-
-// Update the code component type
-interface CodeProps {
-  className?: string;
-  children: string;
-  [key: string]: unknown;
 }
 
 export default function AdminDocsPage() {
@@ -299,9 +293,8 @@ export default function AdminDocsPage() {
       }
     }
   };
-
-  const markdownComponents = {
-    code({ className, children, ...props }: CodeProps) {
+  const markdownComponents: Components = {
+    code: ({ className, children, ...props }) => {
       const match = /language-(\w+)/.exec(className || '');
       const language = match ? match[1] : '';
       const isInline = !match;
