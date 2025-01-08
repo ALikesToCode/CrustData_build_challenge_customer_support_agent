@@ -11,7 +11,7 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import Navbar from '@/components/Navbar';
-import type { DetailedHTMLProps, HTMLAttributes } from 'react';
+import type { ComponentPropsWithoutRef } from 'react';
 
 interface Doc {
   id: string;
@@ -22,21 +22,21 @@ interface Doc {
   updated_at: string;
 }
 
-type ComponentType<T> = DetailedHTMLProps<HTMLAttributes<T>, T>;
-
-interface CodeComponentProps extends ComponentType<HTMLElement> {
+interface CodeProps extends ComponentPropsWithoutRef<'code'> {
   inline?: boolean;
-  className?: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  node?: unknown;
 }
 
-const components: Partial<Components> = {
-  code: ({ className, children, ...props }: CodeComponentProps) => {
+const components: Components = {
+  code(props: CodeProps) {
+    const { className, children, inline, ...rest } = props;
     const match = /language-(\w+)/.exec(className || '');
     const content = String(children).replace(/\n$/, '');
 
-    if (!match || props.inline) {
+    if (!match || inline) {
       return (
-        <code className={`${className} bg-muted px-1.5 py-0.5 rounded`} {...props}>
+        <code className={`${className} bg-muted px-1.5 py-0.5 rounded`} {...rest}>
           {content}
         </code>
       );
@@ -61,34 +61,34 @@ const components: Partial<Components> = {
       </div>
     );
   },
-  h1(props: ComponentType<HTMLHeadingElement>) {
+  h1(props: ComponentPropsWithoutRef<'h1'>) {
     return <h1 className="text-3xl font-bold tracking-tight mt-8 mb-4 first:mt-0" {...props} />;
   },
-  h2(props: ComponentType<HTMLHeadingElement>) {
+  h2(props: ComponentPropsWithoutRef<'h2'>) {
     return <h2 className="text-2xl font-semibold tracking-tight mt-8 mb-4" {...props} />;
   },
-  h3(props: ComponentType<HTMLHeadingElement>) {
+  h3(props: ComponentPropsWithoutRef<'h3'>) {
     return <h3 className="text-xl font-semibold tracking-tight mt-8 mb-4" {...props} />;
   },
-  h4(props: ComponentType<HTMLHeadingElement>) {
+  h4(props: ComponentPropsWithoutRef<'h4'>) {
     return <h4 className="text-lg font-semibold tracking-tight mt-6 mb-3" {...props} />;
   },
-  p(props: ComponentType<HTMLParagraphElement>) {
+  p(props: ComponentPropsWithoutRef<'p'>) {
     return <p className="leading-7 [&:not(:first-child)]:mt-6" {...props} />;
   },
-  ul(props: ComponentType<HTMLUListElement>) {
+  ul(props: ComponentPropsWithoutRef<'ul'>) {
     return <ul className="my-6 ml-6 list-disc [&>li]:mt-2" {...props} />;
   },
-  ol(props: ComponentType<HTMLOListElement>) {
+  ol(props: ComponentPropsWithoutRef<'ol'>) {
     return <ol className="my-6 ml-6 list-decimal [&>li]:mt-2" {...props} />;
   },
-  li(props: ComponentType<HTMLLIElement>) {
+  li(props: ComponentPropsWithoutRef<'li'>) {
     return <li className="leading-7" {...props} />;
   },
-  blockquote(props: ComponentType<HTMLQuoteElement>) {
+  blockquote(props: ComponentPropsWithoutRef<'blockquote'>) {
     return <blockquote className="mt-6 border-l-2 border-primary pl-6 italic" {...props} />;
   },
-  a(props: ComponentType<HTMLAnchorElement>) {
+  a(props: ComponentPropsWithoutRef<'a'>) {
     return (
       <a 
         className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
@@ -98,20 +98,20 @@ const components: Partial<Components> = {
       />
     );
   },
-  hr(props: ComponentType<HTMLHRElement>) {
+  hr(props: ComponentPropsWithoutRef<'hr'>) {
     return <hr className="my-8 border-border" {...props} />;
   },
-  table(props: ComponentType<HTMLTableElement>) {
+  table(props: ComponentPropsWithoutRef<'table'>) {
     return (
       <div className="my-6 w-full overflow-y-auto">
         <table className="w-full border-collapse border border-border" {...props} />
       </div>
     );
   },
-  th(props: ComponentType<HTMLTableCellElement>) {
+  th(props: ComponentPropsWithoutRef<'th'>) {
     return <th className="border border-border bg-muted px-4 py-2 text-left font-semibold" {...props} />;
   },
-  td(props: ComponentType<HTMLTableCellElement>) {
+  td(props: ComponentPropsWithoutRef<'td'>) {
     return <td className="border border-border px-4 py-2" {...props} />;
   },
 };
