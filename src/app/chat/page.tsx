@@ -28,12 +28,6 @@ interface Chat {
   title: string;
 }
 
-interface CodeProps {
-  className?: string;
-  children: React.ReactNode;
-  inline?: boolean;
-}
-
 const DEFAULT_CHAT_TITLE = 'New Conversation';
 
 // Create a custom theme based on oneDark with modified background
@@ -55,6 +49,12 @@ const customTheme = {
     backgroundColor: 'rgb(51, 65, 85)',
   },
 };
+
+interface MarkdownProps {
+  className?: string;
+  children?: React.ReactNode;
+  [key: string]: any;
+}
 
 export default function ChatPage() {
   const { toast } = useToast();
@@ -284,36 +284,30 @@ export default function ChatPage() {
 
   // Memoized components configuration
   const components = useMemo<Components>(() => ({
-    code({ className, children, inline }: CodeProps) {
+    code(props: MarkdownProps) {
+      const { className, children } = props;
       const match = /language-(\w+)/.exec(className || '');
-      if (!match || inline) {
+      const isInline = !match;
+      
+      if (isInline) {
         return (
-          <code className="px-1.5 py-0.5 rounded-md bg-slate-700/30 text-sm font-mono">
+          <code className="px-1.5 py-0.5 rounded-md bg-slate-700/30 text-sm font-mono" {...props}>
             {children}
           </code>
         );
       }
 
+      const language = match ? match[1] : '';
       return (
         <div className="relative rounded-lg my-4 overflow-hidden bg-slate-700">
-          <div className="absolute top-0 right-0 px-4 py-1 text-xs font-medium text-muted-foreground bg-slate-700/50 rounded-bl-lg border-l border-b border-border">
-            {match[1]}
+          <div className="absolute right-2 top-2 text-xs text-slate-400">
+            {language}
           </div>
-          <SyntaxHighlighter
-            style={customTheme}
-            language={match[1]}
-            PreTag="div"
-            customStyle={{
-              margin: 0,
-              padding: '2rem 1rem 1rem',
-              fontSize: '0.875rem',
-              lineHeight: 1.5,
-              background: 'rgb(51, 65, 85)',
-              backgroundColor: 'rgb(51, 65, 85)',
-            }}
-          >
-            {String(children).replace(/\n$/, '')}
-          </SyntaxHighlighter>
+          <pre className="overflow-x-auto p-4 text-sm">
+            <code className={className} {...props}>
+              {children}
+            </code>
+          </pre>
         </div>
       );
     },
@@ -337,38 +331,23 @@ export default function ChatPage() {
         {children}
       </h4>
     ),
-    p: ({ children }) => (
-      <p className="leading-7 [&:not(:first-child)]:mt-4">
-        {children}
-      </p>
+    p: ({ children, ...props }: MarkdownProps) => (
+      <p className="mb-4 last:mb-0 leading-7" {...props}>{children}</p>
     ),
-    ul: ({ children }) => (
-      <ul className="my-4 ml-6 list-disc [&>li]:mt-2">
-        {children}
-      </ul>
+    ul: ({ children, ...props }: MarkdownProps) => (
+      <ul className="mb-4 ml-6 list-disc space-y-2" {...props}>{children}</ul>
     ),
-    ol: ({ children }) => (
-      <ol className="my-4 ml-6 list-decimal [&>li]:mt-2">
-        {children}
-      </ol>
+    ol: ({ children, ...props }: MarkdownProps) => (
+      <ol className="mb-4 ml-6 list-decimal space-y-2" {...props}>{children}</ol>
     ),
-    li: ({ children }) => (
-      <li className="leading-7">
-        {children}
-      </li>
+    li: ({ children, ...props }: MarkdownProps) => (
+      <li className="leading-7" {...props}>{children}</li>
     ),
-    blockquote: ({ children }) => (
-      <blockquote className="mt-4 border-l-2 border-primary pl-4 italic">
-        {children}
-      </blockquote>
+    blockquote: ({ children, ...props }: MarkdownProps) => (
+      <blockquote className="mt-6 border-l-2 border-slate-300 pl-6 italic" {...props}>{children}</blockquote>
     ),
-    a: ({ href, children }) => (
-      <a
-        href={href}
-        className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
+    a: ({ href, children, ...props }: MarkdownProps & { href?: string }) => (
+      <a href={href} className="text-primary hover:underline" target="_blank" rel="noopener noreferrer" {...props}>
         {children}
       </a>
     ),
@@ -589,56 +568,30 @@ export default function ChatPage() {
                             remarkPlugins={[remarkGfm]}
                             rehypePlugins={[rehypeRaw]}
                             components={{
-                              ...components,
-                              p: ({ children }) => (
-                                <p className="mb-4 last:mb-0 leading-7">
-                                  {children}
-                                </p>
-                              ),
-                              ul: ({ children }) => (
-                                <ul className="mb-4 ml-6 list-disc space-y-2">
-                                  {children}
-                                </ul>
-                              ),
-                              ol: ({ children }) => (
-                                <ol className="mb-4 ml-6 list-decimal space-y-2">
-                                  {children}
-                                </ol>
-                              ),
-                              li: ({ children }) => (
-                                <li className="leading-7">
-                                  {children}
-                                </li>
-                              ),
-                              code({ className, children }: CodeProps) {
+                              code(props: MarkdownProps) {
+                                const { className, children } = props;
                                 const match = /language-(\w+)/.exec(className || '');
-                                if (!match) {
+                                const isInline = !match;
+                                
+                                if (isInline) {
                                   return (
-                                    <code className="px-1.5 py-0.5 rounded-md bg-primary/10 text-sm">
+                                    <code className="px-1.5 py-0.5 rounded-md bg-slate-700/30 text-sm font-mono" {...props}>
                                       {children}
                                     </code>
                                   );
                                 }
+
+                                const language = match ? match[1] : '';
                                 return (
                                   <div className="relative rounded-lg my-4 overflow-hidden bg-slate-700">
-                                    <div className="absolute top-0 right-0 px-4 py-1 text-xs font-medium text-muted-foreground bg-slate-700/50 rounded-bl-lg border-l border-b border-border">
-                                      {match[1]}
+                                    <div className="absolute right-2 top-2 text-xs text-slate-400">
+                                      {language}
                                     </div>
-                                    <SyntaxHighlighter
-                                      style={customTheme}
-                                      language={match[1]}
-                                      PreTag="div"
-                                      customStyle={{
-                                        margin: 0,
-                                        padding: '2rem 1rem 1rem',
-                                        fontSize: '0.875rem',
-                                        lineHeight: 1.5,
-                                        background: 'rgb(51, 65, 85)',
-                                        backgroundColor: 'rgb(51, 65, 85)',
-                                      }}
-                                    >
-                                      {String(children).replace(/\n$/, '')}
-                                    </SyntaxHighlighter>
+                                    <pre className="overflow-x-auto p-4 text-sm">
+                                      <code className={className} {...props}>
+                                        {children}
+                                      </code>
+                                    </pre>
                                   </div>
                                 );
                               }
