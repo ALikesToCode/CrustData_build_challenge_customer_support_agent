@@ -6,12 +6,17 @@ import { cookies } from 'next/headers';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 
-// Cache for storing individual docs
-const docCache: Record<string, { data: any; timestamp: number }> = {};
+// Cache for storing docs
+interface DocCache {
+  data: any;
+  timestamp: number;
+}
+
+const docCache: Record<string, DocCache> = {};
 const CACHE_DURATION = 60000; // 1 minute in milliseconds
 
 export async function GET(
-  _req: Request,
+  request: Request,
   { params }: { params: { id: string } }
 ) {
   try {
@@ -85,14 +90,13 @@ export async function GET(
 }
 
 export async function DELETE(
-  _req: Request,
+  request: Request,
   { params }: { params: { id: string } }
 ) {
   try {
     const session = await getServerSession(authOptions);
     
-    // @ts-expect-error - is_admin is added by our auth configuration
-    if (!session?.user?.is_admin) {
+    if (!session?.user?.isAdmin) {
       return NextResponse.json(
         { error: 'Unauthorized - Admin access required' },
         { status: 401 }
