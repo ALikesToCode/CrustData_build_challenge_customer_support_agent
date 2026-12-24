@@ -228,7 +228,7 @@ pm2 logs crustdata-chat-backend
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+Source-available, not open source: free for noncommercial use, no AI training, and no rights for Anthropic, OpenAI, Google or Meta. See [LICENSE](LICENSE). Versions published before this change stay under the MIT License.
 
 ## Acknowledgments
 
